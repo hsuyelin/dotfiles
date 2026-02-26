@@ -21,6 +21,16 @@ ZI[BIN_DIR]="${ZI[HOME_DIR]}/bin"
 # ============================================================
 export _Z_DATA="$XDG_STATE_HOME/z/z"
 
+export HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history"
+export HISTSIZE=20000
+export SAVEHIST=20000
+setopt INC_APPEND_HISTORY
+setopt SHARE_HISTORY
+setopt HIST_IGNORE_ALL_DUPS
+setopt HIST_REDUCE_BLANKS
+setopt HIST_EXPIRE_DUPS_FIRST
+setopt HIST_FIND_NO_DUPS
+
 if [[ ! -f "${ZI[BIN_DIR]}/zi.zsh" ]]; then
   print -P "%F{33}▓▒░ %F{160}Installing (%F{33}z-shell/zi%F{160})…%f"
   command mkdir -p "${ZI[HOME_DIR]}" && command chmod go-rwX "${ZI[HOME_DIR]}"
@@ -78,6 +88,7 @@ zi light "zdharma-continuum/fast-syntax-highlighting"
 
 zi ice lucid atload'_zsh_autosuggest_start'
 zi light "zsh-users/zsh-autosuggestions"
+
 bindkey '^H' backward-delete-char
 bindkey '^?' backward-delete-char
 
@@ -95,7 +106,6 @@ zi light "DarrinTisdale/zsh-aliases-exa"
 # ZI Snippets
 # ============================================================
 zi snippet OMZP::git
-zi snippet OMZP::autojump
 zi snippet OMZL::completion.zsh
 zi snippet OMZL::key-bindings.zsh
 
@@ -120,10 +130,10 @@ zi snippet OMZL::key-bindings.zsh
 # ============================================================
 
 # Added by Antigravity
-export PATH="$HOME/.antigravity/antigravity/bin:$PATH"
+[[ -d "$HOME/.antigravity/antigravity/bin" ]] && path+=("$HOME/.antigravity/antigravity/bin")
 
 # RVM (keep this near the end of the file; last PATH mutation)
-export PATH="$PATH:$HOME/.rvm/bin"
+[[ -d "$HOME/.rvm/bin" ]] && path+=("$HOME/.rvm/bin")
 
 # ============================================================
 # Env modules
