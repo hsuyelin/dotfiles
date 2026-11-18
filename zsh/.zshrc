@@ -176,9 +176,8 @@ unset _km
 [[ -f "${XDG_CONFIG_HOME}/bash/ai.zsh" ]] && source "${XDG_CONFIG_HOME}/bash/ai.zsh"
 
 # ============================================================
-# Antigravity / RVM
+# RVM
 # ============================================================
-[[ -d "$HOME/.antigravity/antigravity/bin" ]] && path+=("$HOME/.antigravity/antigravity/bin")
 # shellcheck disable=SC1091
 [[ -s "$HOME/.rvm/scripts/rvm" ]] && source "$HOME/.rvm/scripts/rvm"
 [[ -d "$HOME/.rvm/bin" ]] && path+=("$HOME/.rvm/bin")

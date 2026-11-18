@@ -1,4 +1,3 @@
-antigravity-cli
 claude-code@latest
 codex
 db-browser-for-sqlite
