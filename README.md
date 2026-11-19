@@ -350,9 +350,15 @@ Uses the [Catppuccin Mocha](https://github.com/catppuccin/yazi) flavor, stored a
 
 ## Design Notes
 
-**XDG compliance** — Everything lives under `~/.config`. A single `~/.zshenv` bootstraps `ZDOTDIR`; no scattered dotfiles in `$HOME`.
+**XDG compliance** — Managed configuration lives under `~/.config`, application data under `~/.local/share`, persistent state under `~/.local/state`, and disposable caches under `~/.cache`. A small `~/.zshenv` bootstraps `ZDOTDIR`. Keep application-owned home directories when relocation is unsupported; do not force compatibility with symlinks or a rewritten `HOME`.
 
 On macOS, `zsh/env/path.zsh` places Homebrew's `bin` and `sbin` before system tools. The login profile reapplies that baseline after `/etc/zprofile` runs `path_helper`, before loading private overrides.
+
+Node REPL history uses `NODE_REPL_HISTORY=~/.local/state/node/repl_history`; Gradle uses its official `GRADLE_USER_HOME=~/.local/share/gradle` override. Matplotlib uses `MPLCONFIGDIR=~/.config/matplotlib` on macOS. These overrides are loaded by Zsh; independently launched GUI applications must use the same settings before their legacy directories can be retired.
+
+PM2 uses `PM2_HOME=~/.local/share/pm2`, loaded by `zsh/env/pm2.zsh`. CLIProxyAPI is started manually from `~/Documents/Service/CLIProxyAPI/ecosystem.config.cjs`; its application logs remain in that service directory. PM2 daemon logs, sockets, PIDs, and saved process lists live under the new PM2 home. The legacy `~/.pm2` directory has been retired; do not run PM2 from an old shell without the new `PM2_HOME`.
+
+SwitchHosts 4.3.0 uses its built-in Advanced → data directory setting to store hosts data under `~/.local/share/switchhosts`. Its configuration remains at the application-required `~/.SwitchHosts/config`; keep that directory.
 
 **Private by default** — `private/git.config` holds identity; `secrets/` holds credentials. Both are gitignored and stubbed by `install.sh`. The repo contains zero personal data.
 
