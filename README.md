@@ -307,6 +307,16 @@ Then:
 
 ---
 
+## Zsh Path Completion
+
+Press `Tab` after a path argument (`cd`, `ls`, and other commands): completion tries case-insensitive prefixes first, then substrings, and finally typo correction. For an `IAZWatch/` directory, both `cd watch<Tab>` and `cd wtach<Tab>` complete its real name. Multiple candidates open the existing fzf-tab picker on the first Tab; a single candidate is inserted directly.
+
+Typo correction applies to the final path component with at least three characters, tries one error before two, and preserves the parent directory. It skips option-like arguments and completion in the middle of a word. `cd` and `pushd` corrections list directories only. This does not enable automatic command correction on Enter.
+
+Open a new shell, or run `exec zsh`, after changing the completion configuration. The eza listing aliases use `--hyperlink=always` so a following path is not consumed as the hyperlink option's value.
+
+---
+
 ## Yazi
 
 [Yazi](https://github.com/sxyazi/yazi) is configured as a full-featured terminal file manager. Launch with `yy` — the shell exits back to whatever directory you navigated to.

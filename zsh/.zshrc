@@ -194,7 +194,58 @@ unset _km
 # Completions (must run before fzf-tab and zoxide)
 # ============================================================
 autoload -Uz compinit && compinit -C
-zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+# Prefer case-insensitive prefixes, then substrings; only correct typos if both fail.
+zstyle ':completion:*' matcher-list \
+  'm:{a-zA-Z}={A-Za-z}' \
+  'm:{a-zA-Z}={A-Za-z} l:|=* r:|=*'
+zstyle ':completion:*' completer _complete_path_matches _fuzzy_path_complete
+
+_complete_path_matches() {
+  _complete || return 1
+  # Show multiple matches on the first Tab instead of inserting their shared prefix.
+  compstate[insert]=menu
+}
+
+_fuzzy_path_complete() {
+  setopt localoptions extendedglob
+  (( CURRENT > 1 )) || return 1
+
+  local typed=${(Q)PREFIX} tail directory real_directory pattern entry
+  tail=${typed:t}
+  # Short words and options produce too many unrelated corrections.
+  [[ ${#tail} -ge 3 && $typed != -* && -z $SUFFIX ]] || return 1
+  directory=${typed%$tail}
+  real_directory=${directory/#\~\//$HOME/}
+
+  local -a matches candidates expl
+  local -i errors
+  # Native approximate globbing handles insertions, deletions and transpositions.
+  # Keep the parent path literal and prefer fewer errors over more errors.
+  for errors in 1 2; do
+    pattern="${(b)real_directory}(#ia${errors})*${(b)tail}*"
+    if [[ $words[1] == (cd|pushd) ]]; then
+      matches=( ${~pattern}(N/) )
+    else
+      matches=( ${~pattern}(N) )
+    fi
+    (( $#matches )) || continue
+
+    candidates=()
+    for entry in "${matches[@]}"; do
+      if [[ -d $entry ]]; then
+        candidates+=( "${entry:t}/" )
+      else
+        candidates+=( "${entry:t}" )
+      fi
+    done
+    # Do not insert a shared prefix before fzf-tab can show all corrections.
+    compstate[insert]=menu
+    _wanted files expl 'approximate paths' compadd -U -f \
+      -p "${directory:+${(q)directory}}" -W "${real_directory:-.}" -a candidates
+    return
+  done
+  return 1
+}
 
 # ============================================================
 # Fzf Setup
@@ -225,6 +276,8 @@ zstyle ':fzf-tab:complete:z:*' fzf-preview '
 zstyle ':fzf-tab:*' switch-group ',' '.'
 zstyle ':fzf-tab:*' continuous-trigger '/'
 zstyle ':fzf-tab:*' fzf-flags '--bind=ctrl-d:preview-page-down,ctrl-u:preview-page-up,tab:down,btab:up'
+# The misspelled input must not filter the corrected candidates out again.
+zstyle ':fzf-tab:*:fuzzy-path-complete:*' query-string prefix
 
 # ============================================================
 # Zoxide

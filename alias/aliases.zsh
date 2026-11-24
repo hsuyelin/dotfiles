@@ -81,14 +81,14 @@ omni-app-id() {
 # - If eza exists, use it. Otherwise fall back to system ls.
 # -----------------------------
 if command -v eza >/dev/null 2>&1; then
-  alias ls='eza --icons --group-directories-first --hyperlink'
-  alias l='eza -l --icons --git --header --group-directories-first --color-scale --hyperlink'
-  alias ll='eza -la --icons --git --header --group-directories-first --color-scale --hyperlink'
-  alias la='eza -a --icons --group-directories-first --hyperlink'
-  alias lr='eza -l --sort=modified --icons --git --header --group-directories-first --color-scale --hyperlink'
-  alias lb='eza -l --sort=size --icons --git --header --group-directories-first --color-scale --hyperlink'
-  alias lt='eza --tree --level=2 --icons --group-directories-first --hyperlink'
-  alias lta='eza --tree -a --level=2 --icons --group-directories-first --hyperlink'
+  alias ls='eza --icons --group-directories-first --hyperlink=always'
+  alias l='eza -l --icons --git --header --group-directories-first --color-scale --hyperlink=always'
+  alias ll='eza -la --icons --git --header --group-directories-first --color-scale --hyperlink=always'
+  alias la='eza -a --icons --group-directories-first --hyperlink=always'
+  alias lr='eza -l --sort=modified --icons --git --header --group-directories-first --color-scale --hyperlink=always'
+  alias lb='eza -l --sort=size --icons --git --header --group-directories-first --color-scale --hyperlink=always'
+  alias lt='eza --tree --level=2 --icons --group-directories-first --hyperlink=always'
+  alias lta='eza --tree -a --level=2 --icons --group-directories-first --hyperlink=always'
 else
   alias l='ls -lh'
   alias ll='ls -lah'
