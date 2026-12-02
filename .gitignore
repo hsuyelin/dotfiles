@@ -16,6 +16,10 @@ docker/contexts/
 colima/
 emby-server/
 
+# OpenLogi local device identities, backups, locks and sockets
+openlogi/*
+!openlogi/config.example.toml
+
 # OmniWM application-managed defaults and schema migration backups
 omniwm/shell/default/
 omniwm/settings.toml.pre-v*
@@ -77,8 +81,8 @@ configstore/
 # etlp — runtime data
 etlp/
 
-# OpenSpec local configuration
-openspec/
+# OpenSpec machine-local configuration and telemetry identity
+/openspec/
 
 # Local research notes may contain machine-specific paths.
 docs/notes/
