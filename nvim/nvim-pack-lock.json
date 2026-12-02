@@ -184,7 +184,7 @@
       "src": "https://github.com/nvim-tree/nvim-web-devicons"
     },
     "obsidian.nvim": {
-      "rev": "58ed4d3b8666f19862420c76e6cb28b0a9e4d4ee",
+      "rev": "fb17cbbb94ffd86820206cdfb8326988d8ba74c6",
       "src": "https://github.com/obsidian-nvim/obsidian.nvim"
     },
     "onedarkpro.nvim": {
@@ -200,7 +200,7 @@
       "src": "https://github.com/nvim-lua/plenary.nvim"
     },
     "project.nvim": {
-      "rev": "d9bb75ac16d250f80c6570ffd623cff49973cea4",
+      "rev": "8578eaf1d78f16ba2adf149b2563c51834c33d23",
       "src": "https://github.com/DrKJeff16/project.nvim"
     },
     "rainbow-delimiters.nvim": {
@@ -208,7 +208,7 @@
       "src": "https://github.com/HiPhish/rainbow-delimiters.nvim"
     },
     "render-markdown.nvim": {
-      "rev": "54380ca2a56c2b4d87e6225bcbd4acc9e2411392",
+      "rev": "d0eec75532054052517b493f70d9e804fb40a35c",
       "src": "https://github.com/MeanderingProgrammer/render-markdown.nvim"
     },
     "smart-splits-backend-herdr": {
