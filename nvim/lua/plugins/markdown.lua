@@ -26,6 +26,8 @@ local markdown = require("render-markdown")
 local markdown_options = {
     render_modes = { "n", "no" },
     anti_conceal = { enabled = true },
+    -- Concealing an entire EOF fence can stall native Ctrl-D with scrolloff.
+    code = { border = "thin" },
     win_options = {
         conceallevel = { default = 0, rendered = 2 },
         concealcursor = { default = "", rendered = "c" },
