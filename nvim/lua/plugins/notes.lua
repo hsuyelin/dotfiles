@@ -45,7 +45,7 @@ require("obsidian").setup({
         min_chars = 2,
     },
 
-    -- markview already handles markdown rendering
+    -- render-markdown already handles markdown rendering
     ui = { enable = false },
 })
 

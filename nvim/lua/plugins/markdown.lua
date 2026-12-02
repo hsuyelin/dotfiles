@@ -3,27 +3,20 @@
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
-    gh('OXY2DEV/markview.nvim'),
+    gh('MeanderingProgrammer/render-markdown.nvim'),
     gh('toppair/peek.nvim'),
 })
 
-require("markview").setup({
-    preview = {
-        -- Render in normal / operator-pending; reveal raw in insert
-        modes = { "n", "no" },
-        hybrid_modes = { "n" },
-        linewise_hybrid_mode = true,
-        callbacks = {
-            on_enable = function(_, win)
-                vim.wo[win].conceallevel = 2
-                vim.wo[win].concealcursor = "c"
-            end,
-            on_disable = function(_, win)
-                vim.wo[win].conceallevel = 0
-            end,
-        },
+local markdown = require("render-markdown")
+local markdown_options = {
+    render_modes = { "n", "no" },
+    anti_conceal = { enabled = true },
+    win_options = {
+        conceallevel = { default = 0, rendered = 2 },
+        concealcursor = { default = "", rendered = "c" },
     },
-})
+}
+markdown.setup(markdown_options)
 
 -- peek.nvim: load only when editing markdown
 vim.api.nvim_create_autocmd("FileType", {
@@ -48,9 +41,12 @@ require("which-key").add({
     silent = true,
     noremap = true,
     { "<leader>m",  group = "Markdown" },
-    { "<leader>mt", "<cmd>Markview toggle<cr>",       desc = "切换渲染 (Toggle Render)" },
-    { "<leader>mh", "<cmd>Markview hybridToggle<cr>", desc = "切换混合模式 (Hybrid Mode)" },
-    { "<leader>ms", "<cmd>Markview splitToggle<cr>",  desc = "分屏预览 (Split Preview)" },
+    { "<leader>mt", "<cmd>RenderMarkdown toggle<cr>", desc = "切换渲染 (Toggle Render)" },
+    { "<leader>mh", function()
+        markdown_options.anti_conceal.enabled = not markdown_options.anti_conceal.enabled
+        markdown.setup(markdown_options)
+    end, desc = "切换混合模式 (Hybrid Mode)" },
+    { "<leader>ms", "<cmd>RenderMarkdown preview<cr>", desc = "分屏预览 (Split Preview)" },
     { "<leader>mp", function() require("peek").open()  end, desc = "浏览器预览 (Browser Preview)" },
     { "<leader>mc", function() require("peek").close() end, desc = "关闭预览 (Close Preview)" },
 })
