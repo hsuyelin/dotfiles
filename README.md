@@ -235,6 +235,10 @@ To switch terminals after install, re-run with the desired flag. OmniWM applies 
 
 OmniWM is the sole window manager managed by these dotfiles. Its settings and app rules live in `omniwm/settings.toml`; Ghostty reserves `Alt+N/P` for next/previous workspace navigation. The macOS package list installs the official `omniwm` cask.
 
+Workspaces are presented as `1`–`9` and `A`–`F`. OmniWM 0.8 requires numeric internal IDs, so `A`–`F` map to `10`–`15`. `Option+1`–`9` and `Option+A`–`F` switch directly across monitors; `Option+Shift+1`–`9` and `Control+Option+Shift+A`–`F` move the focused window. SenPlayer, IINA, and Spotify open in `A`; OpenLogi opens in `B`.
+
+Neovim uses `render-markdown.nvim` for inline Markdown rendering and Peek for browser previews. `<leader>mt` toggles rendering, `<leader>mh` toggles cursor-line source reveal, and `<leader>ms` toggles split preview. `<leader>mp` / `<leader>mc` open / close the browser preview.
+
 ### Options
 
 | Flag | Applies to | Effect |
