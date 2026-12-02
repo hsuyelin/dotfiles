@@ -7,7 +7,7 @@ vim.g.no_plugin_maps = true
 local ENSURE_INSTALLED = {
   "bash", "c", "cpp", "diff", "go", "gomod", "gosum", "gowork",
   "html", "ini", "javascript", "json", "lua", "markdown", "markdown_inline",
-  "python", "query", "regex", "vim", "vimdoc", "yaml",
+  "python", "query", "regex", "ruby", "vim", "vimdoc", "yaml",
 }
 if is_mac then
   table.insert(ENSURE_INSTALLED, "swift")
