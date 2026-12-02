@@ -239,6 +239,26 @@ Workspaces are presented as `1`–`9` and `A`–`F`. OmniWM 0.8 requires numeric
 
 Neovim uses `render-markdown.nvim` for inline Markdown rendering and Peek for browser previews. `<leader>mt` toggles rendering, `<leader>mh` toggles cursor-line source reveal, and `<leader>ms` toggles split preview. `<leader>mp` / `<leader>mc` open / close the browser preview.
 
+### Neovim packages
+
+Neovim 0.12+ and Git are required. `<leader>P` or `:Pack` opens the native package dashboard. Use `<Space>` to select rows, `a` to select the filtered list, `/` to filter, and `<Enter>` for source, revision, build and health details. `u` updates selected plugins (or the current row), `U` updates all, `d` removes unused plugins, `x` cleans all unused plugins, and `h` / `H` check selected / all plugins. `b` reruns declared build hooks.
+
+Commands accept one or several exact plugin names with completion:
+
+```vim
+:Pack update render-markdown.nvim
+:Pack update blink.cmp nvim-treesitter
+:Pack check
+:Pack health blink.cmp nvim-treesitter
+:Pack build peek.nvim
+:Pack clean
+:Pack delete unused-plugin.nvim
+```
+
+Updates use `vim.pack`'s native changelog and version resolution: `:write` applies the review, `:quit` cancels. `:Pack! update` applies immediately. Restart Neovim after updates; the manager does not hot-reload plugin Lua modules. `nvim-pack-lock.json` remains the single revision lockfile.
+
+To uninstall permanently, remove the plugin declaration, its setup and callers, restart, then run `:Pack clean`. `:Pack! delete name` (or `D` in the dashboard) explicitly removes an active plugin's installed files and lock entry after confirmation, but does not rewrite your Lua configuration; a remaining declaration reinstalls it next launch. Local plugin changes and build failures are reported by `:Pack health` without modifying the global health reporter.
+
 ### Options
 
 | Flag | Applies to | Effect |

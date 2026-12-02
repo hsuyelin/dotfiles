@@ -235,7 +235,7 @@ wk.add({
         desc = "Zoxide 跳转 (Zoxide)" 
     },
 	-- Package Management
-	{ "<leader>P", function() vim.pack.update() end, desc = "包管理 (Package Management)" },
+	{ "<leader>P", "<cmd>Pack<cr>", desc = "包管理 (Package Management)" },
 	-- Debug
 	{ "<leader>d", group = "调试 (Debug)" },
 	{ "<leader>db", require("dap").toggle_breakpoint, desc = "切换断点 (Toggle Breakpoint)" },

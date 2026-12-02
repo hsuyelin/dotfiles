@@ -1,6 +1,6 @@
 _G.utils = {}
 
--- Must load before any vim.pack.add() call to intercept registrations.
+-- Register native package commands and build hooks before plugin installation.
 require("utils.pack_manager")
 
 utils.func = require("utils.func")

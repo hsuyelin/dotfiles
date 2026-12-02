@@ -1,30 +1,3 @@
-local gh = function(r) return 'https://github.com/' .. r end
-
-vim.pack.add({ src = gh("monkoose/neocodeium"), enabled = false })
-
--- neocodeium: disabled by default; toggle with :NeoCodeium enable
-vim.schedule(function()
-  local ok, neocodeium = pcall(require, "neocodeium")
-  if not ok then return end
-  neocodeium.setup({
-    enabled = false,
-    silent = true,
-    filetypes = {
-      help = false,
-      gitrebase = false,
-      ["."] = false,
-      ["cpp"] = false,
-    },
-  })
-  vim.keymap.set("i", "<Tab>", function()
-    if neocodeium.visible() then
-      neocodeium.accept()
-    else
-      return "<Tab>"
-    end
-  end, { expr = true, silent = true })
-end)
-
 local function cmd_is_available(cmd)
   if type(cmd) == "table" then
     return vim.fn.executable(cmd[1]) == 1

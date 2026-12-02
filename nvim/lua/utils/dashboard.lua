@@ -34,7 +34,7 @@ function M.sections.startup()
 		opts = opts or {}
 		local elapsed_ns = vim.uv.hrtime() - (vim.g.nvim_start_time or vim.uv.hrtime())
 		local ms = math.floor(elapsed_ns / 1e6 * 10 + 0.5) / 10
-		local count = #vim.pack.get()
+		local count = #vim.tbl_filter(function(plugin) return plugin.active end, vim.pack.get(nil, { info = false }))
 		local icon = opts.icon or "⚡ "
 		return {
 			align = "center",
@@ -197,7 +197,7 @@ local defaults = {
 			{ icon = " ", key = "s", desc = "Find Text", action = ":Telescope live_grep" },
 			{ icon = " ", key = "r", desc = "Recent Files", action = ":Telescope oldfiles" },
 			{ icon = " ", key = "c", desc = "Config", action = ":cd ~/.config/nvim" },
-			{ icon = "󰒲 ", key = "P", desc = "Packages", action = function() vim.pack.update() end },
+			{ icon = "󰒲 ", key = "P", desc = "Packages", action = ":Pack" },
 			{ icon = " ", key = "q", desc = "Quit", action = ":quitall" },
 		},
 	},
