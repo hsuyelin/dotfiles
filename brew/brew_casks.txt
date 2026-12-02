@@ -19,6 +19,5 @@ oracle-jdk@25
 pearcleaner
 swiftformat-for-xcode
 syntax-highlight
-thaw
 vlc
 xcodes-app
