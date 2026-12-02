@@ -7,7 +7,6 @@ vim.pack.add({
   gh('folke/which-key.nvim'),
   gh('folke/trouble.nvim'),
   gh('mrjones2014/smart-splits.nvim'),
-  gh('karb94/neoscroll.nvim'),
   gh('folke/todo-comments.nvim'),
 })
 
@@ -70,32 +69,5 @@ vim.keymap.set("n", "<c-s-n>", function()
   require("trouble").next()
   require("trouble").jump()
 end, { desc = "Next Diagnostics" })
-
--- neoscroll: defer (only needed when scrolling)
-vim.schedule(function()
-  local scroll_lines = 12 -- lines per <C-u>/<C-d>, change to taste
-  local scroll_lines_short = 5 -- lines per <C-e>/<C-y>, change to taste
-
-  local neoscroll = require("neoscroll")
-  neoscroll.setup({
-    mappings = {},
-    easing = "sine",
-    duration_multiplier = 0.4,
-  })
-
-  local scroll = function(delta)
-    return function()
-      neoscroll.scroll(delta, { move_cursor = true, duration = 200 })
-    end
-  end
-
-  vim.keymap.set({ "n", "v", "x" }, "<C-u>", scroll(-scroll_lines))
-  vim.keymap.set({ "n", "v", "x" }, "<C-d>", scroll(scroll_lines))
-  vim.keymap.set({ "n", "v", "x" }, "<C-e>", scroll(scroll_lines_short))
-  vim.keymap.set({ "n", "v", "x" }, "<C-y>", scroll(-scroll_lines_short))
-  vim.keymap.set({ "n", "v", "x" }, "zt", function() neoscroll.zt({ duration = 150 }) end)
-  vim.keymap.set({ "n", "v", "x" }, "zz", function() neoscroll.zz({ duration = 150 }) end)
-  vim.keymap.set({ "n", "v", "x" }, "zb", function() neoscroll.zb({ duration = 150 }) end)
-end)
 
 require("todo-comments").setup()
