@@ -56,7 +56,7 @@ local ViModeIcon = {
 	end,
 	hl = function(self)
 		return {
-			fg = "bright_bg",
+			fg = "badge_fg",
 			bg = self.mode_colors[self.mode],
 			bold = true,
 		}
