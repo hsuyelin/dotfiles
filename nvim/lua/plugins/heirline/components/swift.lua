@@ -1,6 +1,6 @@
 local XcodeBuildDevice = {
 	condition = function()
-		return vim.bo.filetype == "swift" and vim.g.xocdebuild_platform
+		return vim.bo.filetype == "swift" and vim.g.xcodebuild_platform
 	end,
 	init = function(self)
 		self.platform = vim.g.xcodebuild_platform

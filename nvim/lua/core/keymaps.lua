@@ -224,8 +224,8 @@ wk.add({
 		end,
 		desc = "切换项目 (Projects)",
 	},
-	{ "<leader>pP", "<cmd>ProjectRoot<cr>", desc = "重置项目根目录 (Reset Root Directory)" },
-	{ "<leader>pa", "<cmd>AddProject<cr>", desc = "添加项目 (Add Project)" },
+	{ "<leader>pP", "<cmd>Project root<cr>", desc = "重置项目根目录 (Reset Root Directory)" },
+	{ "<leader>pa", function() vim.cmd.Project({ "add", vim.fn.getcwd() }) end, desc = "添加项目 (Add Project)" },
 	-- Zoxide
 	{ 
         "<leader>z", 

@@ -38,4 +38,4 @@ if vim.o.winborder == "none" then
   })
 end
 
-vim.cmd.colorscheme("catppuccin")
+vim.cmd.colorscheme("catppuccin-nvim")

@@ -6,8 +6,16 @@ vim.pack.add({
   gh('HiPhish/rainbow-delimiters.nvim'),
   gh('folke/which-key.nvim'),
   gh('folke/trouble.nvim'),
-  gh('mrjones2014/smart-splits.nvim'),
+  gh('smart-splits-nvim/smart-splits.nvim'),
+  gh('smart-splits-nvim/backend-tmux'),
+  gh('adriankarlen/smart-splits-backend-herdr'),
   gh('folke/todo-comments.nvim'),
+})
+
+require("smart-splits").setup({
+  mux = {
+    backend = { "smart-splits-backend-herdr", "smart-splits-backend-tmux" },
+  },
 })
 
 -- Use custom group names so we fully control the colors via hooks.

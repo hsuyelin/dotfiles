@@ -1,7 +1,7 @@
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
-  gh('akinsho/flutter-tools.nvim'),
+  gh('nvim-flutter/flutter-tools.nvim'),
 })
 
 -- Load only when editing Dart files
@@ -9,12 +9,9 @@ vim.api.nvim_create_autocmd("FileType", {
   pattern = "dart",
   once = true,
   callback = function()
-    local dap_avail = pcall(require, "dap")
-
     require("flutter-tools").setup({
       debugger = {
         enabled = true,
-        run_via_dap = dap_avail,
         register_configurations = function(_)
           require("dap").configurations.dart = {
             {

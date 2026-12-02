@@ -1,10 +1,8 @@
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
-  { src = gh('nvim-neo-tree/neo-tree.nvim'), version = vim.version.range('>=3.0 <4.0') },
+  gh('nvim-neo-tree/neo-tree.nvim'),
 })
-
-vim.cmd([[ let g:neo_tree_remove_legacy_commands = 1 ]])
 
 -- Open filepath in the first normal editor window; create a vsplit if none
 -- exists. Afterwards, reveal the file in the tree without stealing focus.

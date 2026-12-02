@@ -3,7 +3,7 @@ local gh = function(r) return 'https://github.com/' .. r end
 vim.pack.add({
   gh('nvim-telescope/telescope.nvim'),
   gh('nvim-telescope/telescope-ui-select.nvim'),
-  gh('LukasPietzschmann/telescope-tabs'),
+  'https://codeberg.org/LukasPietzschmann/telescope-tabs',
   gh('jvgrootveld/telescope-zoxide'),
 })
 
@@ -38,11 +38,6 @@ telescope.setup({
     zoxide = {
       prompt_title = "[ Zoxide ]",
       mappings = { default = {} },
-    },
-    emoji = {
-      action = function(emoji)
-        vim.api.nvim_put({ emoji.value }, "c", false, true)
-      end,
     },
   },
   pickers = {

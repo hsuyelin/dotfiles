@@ -8,7 +8,7 @@ vim.pack.add({
     gh("folke/ts-comments.nvim"),
     gh("windwp/nvim-autopairs"),
     gh("chentoast/marks.nvim"),
-    gh("echasnovski/mini.move"),
+    gh("nvim-mini/mini.move"),
 })
 
 require("nvim-surround").setup({})
@@ -39,9 +39,7 @@ vim.keymap.set({ "n", "x", "o" }, "<C-r>", function()
     require("flash").treesitter()
 end, { desc = "Flash Treesitter" })
 
-if vim.fn.has("nvim-0.10.0") == 1 then
-    require("ts-comments").setup({})
-end
+require("ts-comments").setup({})
 
 require("nvim-autopairs").setup()
 

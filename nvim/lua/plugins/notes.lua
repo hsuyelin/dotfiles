@@ -1,7 +1,7 @@
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
-    gh('epwalsh/obsidian.nvim'),
+    gh('obsidian-nvim/obsidian.nvim'),
 })
 
 local notes_dir = vim.fn.expand("~/notes")
@@ -10,14 +10,16 @@ if vim.fn.isdirectory(notes_dir) == 0 then
 end
 
 require("obsidian").setup({
+    legacy_commands = false,
     workspaces = {
         { name = "personal", path = "~/notes" },
     },
 
     daily_notes = {
         folder = "daily",
-        date_format = "%Y-%m-%d",
+        date_format = "YYYY-MM-DD",
         template = "daily.md",
+        workdays_only = false,
     },
 
     templates = {
@@ -34,19 +36,19 @@ require("obsidian").setup({
 
     -- New notes go to inbox/ by default
     notes_subdir = "inbox",
+    new_notes_location = "notes_subdir",
 
     picker = {
-        name = "telescope",
+        name = "telescope.nvim",
     },
 
-    -- Disable nvim-cmp integration (we use blink.cmp)
+    -- Completion is provided by obsidian-ls through blink.cmp's LSP source.
     completion = {
-        nvim_cmp = false,
         min_chars = 2,
     },
 
     -- render-markdown already handles markdown rendering
-    ui = { enable = false },
+    ui = { enabled = false },
 })
 
 require("which-key").add({
@@ -54,12 +56,12 @@ require("which-key").add({
     silent = true,
     noremap = true,
     { "<leader>n",  group = "笔记 (Notes)" },
-    { "<leader>nn", "<cmd>ObsidianNew<cr>",          desc = "新建笔记 (New Note)" },
-    { "<leader>no", "<cmd>ObsidianQuickSwitch<cr>",  desc = "打开笔记 (Quick Switch)" },
-    { "<leader>ns", "<cmd>ObsidianSearch<cr>",       desc = "搜索笔记 (Search)" },
-    { "<leader>nd", "<cmd>ObsidianToday<cr>",        desc = "今日笔记 (Today)" },
-    { "<leader>ny", "<cmd>ObsidianYesterday<cr>",    desc = "昨日笔记 (Yesterday)" },
-    { "<leader>nt", "<cmd>ObsidianTemplate<cr>",     desc = "插入模板 (Template)" },
-    { "<leader>nb", "<cmd>ObsidianBacklinks<cr>",    desc = "反向链接 (Backlinks)" },
-    { "<leader>nT", "<cmd>ObsidianTags<cr>",         desc = "标签列表 (Tags)" },
+    { "<leader>nn", "<cmd>Obsidian new<cr>",          desc = "新建笔记 (New Note)" },
+    { "<leader>no", "<cmd>Obsidian quick_switch<cr>", desc = "打开笔记 (Quick Switch)" },
+    { "<leader>ns", "<cmd>Obsidian search<cr>",       desc = "搜索笔记 (Search)" },
+    { "<leader>nd", "<cmd>Obsidian today<cr>",        desc = "今日笔记 (Today)" },
+    { "<leader>ny", "<cmd>Obsidian yesterday<cr>",    desc = "昨日笔记 (Yesterday)" },
+    { "<leader>nt", "<cmd>Obsidian template<cr>",     desc = "插入模板 (Template)" },
+    { "<leader>nb", "<cmd>Obsidian backlinks<cr>",    desc = "反向链接 (Backlinks)" },
+    { "<leader>nT", "<cmd>Obsidian tags<cr>",         desc = "标签列表 (Tags)" },
 })

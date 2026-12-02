@@ -27,34 +27,11 @@ if not vim.env.XDG_RUNTIME_DIR or not uv.fs_access(vim.env.XDG_RUNTIME_DIR, "rwx
 	vim.env.XDG_RUNTIME_DIR = runtime_dir
 end
 
--- nvim-treesitter exposes its own foldexpr() that uses its internal parser
--- management. vim.treesitter.foldexpr() uses a separate get_parser() path
--- that cannot find parsers attached by nvim-treesitter (confirmed: sh files
--- show has_ts_parser=false even when syntax highlighting works).
--- Cache on first call so require() is not repeated for every line.
-local _fold_fn
-_G._FoldExpr = function()
-	if not _fold_fn then
-		-- 1. nvim-treesitter Lua API (v1 new API)
-		local ok, ts = pcall(require, "nvim-treesitter")
-		if ok and type(ts.foldexpr) == "function" then
-			_fold_fn = ts.foldexpr
-		-- 2. nvim-treesitter Vimscript autoload (older API, uses its own parser registry)
-		elseif vim.fn.exists("*nvim_treesitter#foldexpr") == 1 then
-			_fold_fn = function() return vim.fn["nvim_treesitter#foldexpr"]() end
-		else
-			-- 3. Neovim built-in fallback
-			_fold_fn = vim.treesitter.foldexpr
-		end
-	end
-	return _fold_fn()
-end
-
 local options = {
 	-- Folding: treesitter-based, all folds open on start.
 	-- Use za to toggle, zM/zR to fold/unfold all.
 	foldmethod    = "expr",
-	foldexpr      = "v:lua._FoldExpr()",
+	foldexpr      = "v:lua.vim.treesitter.foldexpr()",
 	foldlevel     = 99,
 	foldlevelstart = 99,
 	foldenable    = true,
@@ -104,33 +81,6 @@ vim.filetype.add({
 	},
 })
 
--- Treesitter fold setup -------------------------------------------------------
--- vim.treesitter.foldexpr() needs the parser attached via vim.treesitter.start().
--- The sh → bash mapping is registered by nvim-treesitter, but its timing is not
--- guaranteed before FileType fires. Register it here at startup so get_lang()
--- always resolves correctly, then pass the language explicitly to start().
-vim.treesitter.language.register("bash", { "sh", "zsh" })
-
-vim.api.nvim_create_autocmd("FileType", {
-	group = vim.api.nvim_create_augroup("TsFoldSetup", { clear = true }),
-	callback = function(ev)
-		local buf = ev.buf
-		if vim.bo[buf].buftype ~= "" then return end
-		local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
-		if not lang then return end
-		-- Attach parser with explicit language so get_parser() can find it.
-		local ok = pcall(vim.treesitter.start, buf, lang)
-		if not ok then return end
-		vim.schedule(function()
-			if vim.api.nvim_buf_is_valid(buf) then
-				vim.api.nvim_buf_call(buf, function()
-					vim.cmd("silent! normal! zx")
-				end)
-			end
-		end)
-	end,
-})
-
 -- :FoldDiag — print fold state at the cursor line for debugging.
 vim.api.nvim_create_user_command("FoldDiag", function()
 	local buf  = vim.api.nvim_get_current_buf()
@@ -151,18 +101,6 @@ vim.api.nvim_create_user_command("FoldDiag", function()
 		ts_start_ok, ts_start_err = pcall(vim.treesitter.start, buf, lang)
 	end
 
-	local nvimts_foldexpr = nil
-	pcall(function()
-		local ts = require("nvim-treesitter")
-		nvimts_foldexpr = type(ts.foldexpr) == "function" and ts.foldexpr(lnum) or "no foldexpr"
-	end)
-
-	local vimscript_fn_exists = vim.fn.exists("*nvim_treesitter#foldexpr") == 1
-	local vimscript_foldexpr = nil
-	if vimscript_fn_exists then
-		pcall(function() vimscript_foldexpr = vim.fn["nvim_treesitter#foldexpr"]() end)
-	end
-
 	vim.print({
 		filetype                   = ft,
 		lang_from_get_lang         = lang,
@@ -174,9 +112,5 @@ vim.api.nvim_create_user_command("FoldDiag", function()
 		ts_start_ok                = ts_start_ok,
 		ts_start_err               = ts_start_err,
 		vim_ts_foldexpr            = vim.treesitter.foldexpr(lnum),
-		nvimts_lua_foldexpr        = nvimts_foldexpr,
-		nvimts_vimscript_exists    = vimscript_fn_exists,
-		nvimts_vimscript_foldexpr  = vimscript_foldexpr,
-		global_FoldExpr            = _G._FoldExpr and _G._FoldExpr() or "not defined",
 	})
 end, { desc = "Diagnose fold state at cursor" })

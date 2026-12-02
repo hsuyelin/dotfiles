@@ -1,9 +1,9 @@
--- blink.cmp: pre-built Rust binaries are fetched automatically via version tag.
--- Falls back to Lua implementation if Rust binary is unavailable.
+-- Follow the latest stable release so the matching Rust binary is available.
+-- The development branch may require an unreleased binary and extra dependencies.
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
-  { src = gh('saghen/blink.cmp'), version = vim.version.range('>=1.0 <2.0') },
+  { src = gh('saghen/blink.cmp'), version = vim.version.range('*') },
 })
 
 require("blink.cmp").setup({

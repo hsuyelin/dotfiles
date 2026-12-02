@@ -1,8 +1,9 @@
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
-  gh('williamboman/mason.nvim'),
-  gh('williamboman/mason-lspconfig.nvim'),
+  gh('mason-org/mason.nvim'),
+  gh('neovim/nvim-lspconfig'),
+  gh('mason-org/mason-lspconfig.nvim'),
   gh('WhoIsSethDaniel/mason-tool-installer.nvim'),
   gh('jay-babu/mason-nvim-dap.nvim'),
 })
@@ -14,14 +15,15 @@ require("mason").setup({
       package_pending = "➜",
       package_uninstalled = "✗",
     },
-  },
-  keymaps = {
-    toggle_package_expand = "<TAB>",
+    keymaps = {
+      toggle_package_expand = "<TAB>",
+    },
   },
 })
 
 require("mason-lspconfig").setup({
-  automatic_installation = true,
+  -- core.lsp owns server selection, custom settings, and vim.lsp.enable().
+  automatic_enable = false,
 })
 
 local lsp_servers = core.configs.lsp.servers

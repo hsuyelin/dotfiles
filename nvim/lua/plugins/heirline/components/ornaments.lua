@@ -19,11 +19,11 @@ local LSPActive = {
 LSPActiveCondition = utils.insert(LSPActiveCondition, utils.surround({ "", "" }, "green", LSPActive))
 
 local GitBranchCondition = {
-	condition = conditions.is_git_repo,
+	condition = function() return vim.b.gitsigns_head ~= nil end,
 }
 local GitBranch = {
 	init = function(self)
-		self.status_dict = vim.b.gitsigns_status_dict
+		self.head = vim.b.gitsigns_head
 	end,
 	hl = { fg = "black", bg = "orange", bold = false },
 	-- hl = { fg = "orange", bold = false },
@@ -31,7 +31,7 @@ local GitBranch = {
 	-- git branch name
 	{
 		provider = function(self)
-			return " " .. self.status_dict.head
+			return " " .. self.head
 		end,
 	},
 }

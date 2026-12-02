@@ -1,12 +1,8 @@
--- NOTE: After first install, run :TSUpdate to download language parsers.
 local gh = function(r) return 'https://github.com/' .. r end
+local is_mac = vim.uv.os_uname().sysname == "Darwin"
 
-vim.pack.add({
-  { src = gh('nvim-treesitter/nvim-treesitter'), version = 'master' },
-  { src = gh('nvim-treesitter/nvim-treesitter-textobjects'), version = 'master' },
-})
-
-local is_mac = (vim.uv or vim.loop).os_uname().sysname == "Darwin"
+-- Built-in ftplugins must not shadow the textobject motions below.
+vim.g.no_plugin_maps = true
 
 local ENSURE_INSTALLED = {
   "bash", "c", "cpp", "diff", "go", "gomod", "gosum", "gowork",
@@ -17,31 +13,63 @@ if is_mac then
   table.insert(ENSURE_INSTALLED, "swift")
 end
 
--- There is no dedicated tree-sitter "conf" parser. The vast majority of *.conf
--- files use the standard `key = value` / `[section]` / `# comment` syntax, which
--- the `ini` parser handles well. Map conf -> ini so the FileType autocmd in
--- core/options.lua attaches the ini parser and gives rich highlighting (the
--- weak built-in conf.vim syntax only colors comments).
-vim.treesitter.language.register("ini", { "conf" })
+local function update_parsers(ev)
+  -- Use a fresh process: an update can switch from the legacy parser APIs.
+  local script = string.format([[
+    local ok, err = pcall(function()
+      vim.opt.runtimepath:prepend(%q)
+      assert(require("nvim-treesitter").update(nil, { max_jobs = 4 }):wait(300000),
+        "Treesitter parser update failed; see :TSLog")
+    end)
+    if not ok then
+      vim.api.nvim_err_writeln(tostring(err))
+      vim.cmd("cquit")
+    end
+  ]], ev.path)
+  local result = vim.system({
+    vim.v.progpath, "--headless", "-u", "NONE", "-i", "NONE",
+    "-c", "lua " .. script, "-c", "qa!",
+  }, { text = true, timeout = 310000 }):wait()
+  if result.code ~= 0 then
+    error(result.stderr ~= "" and result.stderr or "Treesitter parser update failed")
+  end
+end
 
-local legacy_ok, legacy_configs = pcall(require, "nvim-treesitter.configs")
-if legacy_ok then
-  legacy_configs.setup({
-    ensure_installed = ENSURE_INSTALLED,
-    auto_install = false,
-    highlight = {
-      enable = true,
-      additional_vim_regex_highlighting = false,
-    },
-    indent = {
-      enable = true,
-      disable = { "swift" },
-    },
-  })
-else
-  local modern_ok, modern_treesitter = pcall(require, "nvim-treesitter")
-  if modern_ok and type(modern_treesitter.setup) == "function" then
-    modern_treesitter.setup()
+vim.pack.add({
+  { src = gh('nvim-treesitter/nvim-treesitter'), version = 'main', data = { build = update_parsers } },
+  { src = gh('nvim-treesitter/nvim-treesitter-textobjects'), version = 'main' },
+})
+
+local treesitter = require("nvim-treesitter")
+treesitter.setup()
+require("nvim-treesitter-textobjects").setup({})
+
+-- Use ini for the common key/value configuration-file syntax.
+vim.treesitter.language.register("ini", { "conf" })
+vim.treesitter.language.register("bash", { "sh", "zsh" })
+
+local function attach(buf)
+  if not vim.api.nvim_buf_is_loaded(buf) or vim.bo[buf].buftype ~= "" then return end
+  local lang = vim.treesitter.language.get_lang(vim.bo[buf].filetype)
+  -- Many filetypes have no installed parser; leave their native syntax intact.
+  if not lang or not vim.treesitter.get_parser(buf, lang) then return end
+  vim.treesitter.start(buf, lang)
+  if lang ~= "swift" and vim.treesitter.query.get(lang, "indents") then
+    vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+  end
+  for _, win in ipairs(vim.fn.win_findbuf(buf)) do
+    vim.api.nvim_win_call(win, function() vim.cmd("normal! zx") end)
+  end
+end
+
+vim.api.nvim_create_autocmd("FileType", {
+  group = vim.api.nvim_create_augroup("TreesitterSetup", { clear = true }),
+  callback = function(ev) attach(ev.buf) end,
+})
+
+local function attach_loaded_buffers()
+  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+    attach(buf)
   end
 end
 
@@ -103,105 +131,56 @@ local ts_repeat = require("nvim-treesitter-textobjects.repeatable_move")
 vim.keymap.set({ "n", "x", "o" }, ";", ts_repeat.repeat_last_move_next)
 vim.keymap.set({ "n", "x", "o" }, ",", ts_repeat.repeat_last_move_previous)
 
--- Ensure tree-sitter-cli is available (required to compile parsers from source).
---   macOS : brew install tree-sitter-cli
---   Linux : npm install -g tree-sitter-cli  (only when npm is present)
-local function ensure_tree_sitter_cli()
-  if vim.fn.exepath("tree-sitter") ~= "" then return end
-
-  if is_mac then
-    local brew = vim.fn.exepath("brew")
-    if brew == "" then
-      vim.notify("[treesitter] tree-sitter-cli not found. Install: brew install tree-sitter-cli", vim.log.levels.WARN)
-      return
-    end
-    vim.notify("[treesitter] installing tree-sitter-cli via brew...", vim.log.levels.INFO)
-    vim.fn.jobstart({ brew, "install", "tree-sitter-cli" }, {
-      on_exit = function(_, code)
-        vim.schedule(function()
-          if code == 0 then
-            vim.notify("[treesitter] tree-sitter-cli installed", vim.log.levels.INFO)
-          else
-            vim.notify("[treesitter] tree-sitter-cli install failed (exit " .. code .. ")", vim.log.levels.WARN)
-          end
-        end)
-      end,
-    })
-  else
-    -- npm's tree-sitter-cli only ships x86_64 prebuilds; on ARM it leaves no
-    -- executable behind.  Prefer cargo (compiles from source, any arch).
-    local cargo = vim.fn.exepath("cargo")
-    if cargo ~= "" then
-      vim.notify("[treesitter] installing tree-sitter-cli via cargo...", vim.log.levels.INFO)
-      vim.fn.jobstart({ cargo, "install", "tree-sitter-cli" }, {
-        on_exit = function(_, code)
-          vim.schedule(function()
-            if code == 0 then
-              vim.notify("[treesitter] tree-sitter-cli installed", vim.log.levels.INFO)
-            else
-              vim.notify("[treesitter] tree-sitter-cli install failed (exit " .. code .. ")", vim.log.levels.WARN)
-            end
-          end)
-        end,
-      })
-      return
-    end
-
-    local npm = vim.fn.exepath("npm")
-    if npm == "" then
-      vim.notify(
-        "[treesitter] tree-sitter-cli not found. On ARM: cargo install tree-sitter-cli",
-        vim.log.levels.WARN
-      )
-      return
-    end
-    local arch = (vim.uv or vim.loop).os_uname().machine
-    if arch:find("arm") or arch:find("aarch") then
-      vim.notify(
-        "[treesitter] ARM detected: npm tree-sitter-cli has no prebuilt binary. Run: cargo install tree-sitter-cli",
-        vim.log.levels.WARN
-      )
-      return
-    end
-    vim.notify("[treesitter] installing tree-sitter-cli via npm...", vim.log.levels.INFO)
-    vim.fn.jobstart({ npm, "install", "-g", "tree-sitter-cli" }, {
-      on_exit = function(_, code)
-        vim.schedule(function()
-          if code == 0 then
-            vim.notify("[treesitter] tree-sitter-cli installed", vim.log.levels.INFO)
-          else
-            vim.notify("[treesitter] tree-sitter-cli install failed (exit " .. code .. ")", vim.log.levels.WARN)
-          end
-        end)
-      end,
-    })
+-- First-launch bootstrap. Wait for the CLI before starting parser compilation.
+-- Current upstream requires tree-sitter-cli >= 0.26.1, installed without npm.
+local function ensure_tree_sitter_cli(callback)
+  if vim.fn.executable("tree-sitter") == 1 then
+    callback()
+    return
   end
+
+  local command
+  if is_mac and vim.fn.executable("brew") == 1 then
+    command = { "brew", "install", "tree-sitter-cli" }
+  elseif vim.fn.executable("cargo") == 1 then
+    command = { "cargo", "install", "tree-sitter-cli", "--locked" }
+  else
+    vim.notify(
+      "[treesitter] Install tree-sitter-cli >= 0.26.1 via your package manager or cargo (not npm)",
+      vim.log.levels.WARN
+    )
+    return
+  end
+
+  vim.notify("[treesitter] Installing tree-sitter-cli...", vim.log.levels.INFO)
+  vim.system(command, { text = true }, vim.schedule_wrap(function(result)
+    if result.code == 0 then
+      callback()
+    else
+      vim.notify("[treesitter] tree-sitter-cli installation failed: " .. result.stderr, vim.log.levels.ERROR)
+    end
+  end))
 end
 
--- Auto-install any missing parsers from ENSURE_INSTALLED on first launch.
--- vim.pack.add() has no build hook, so ensure_installed alone is not reliable.
 vim.api.nvim_create_autocmd("VimEnter", {
   once = true,
   callback = function()
-    ensure_tree_sitter_cli()
+    attach_loaded_buffers()
+    local installed = treesitter.get_installed()
+    local missing = vim.tbl_filter(function(lang)
+      return not vim.tbl_contains(installed, lang)
+    end, ENSURE_INSTALLED)
+    if #missing == 0 then return end
 
-    local install_ok, install = pcall(require, "nvim-treesitter.install")
-    if not install_ok then return end
-    local parsers_ok, parsers = pcall(require, "nvim-treesitter.parsers")
-    if not parsers_ok then return end
-    local missing = {}
-    for _, lang in ipairs(ENSURE_INSTALLED) do
-      local parser_path = vim.fn.stdpath("data") .. "/site/parser/" .. lang .. ".so"
-      if vim.fn.filereadable(parser_path) == 0 then
-        table.insert(missing, lang)
-      end
-    end
-    if #missing > 0 then
-      vim.notify(
-        "[treesitter] Installing missing parsers: " .. table.concat(missing, ", "),
-        vim.log.levels.INFO
-      )
-      install.install(missing)
-    end
+    ensure_tree_sitter_cli(function()
+      treesitter.install(missing, { max_jobs = 4 }):await(function(err, success)
+        vim.schedule(function()
+          if err or not success then
+            vim.notify("[treesitter] Parser installation failed: " .. tostring(err or "see :TSLog"), vim.log.levels.ERROR)
+          end
+          attach_loaded_buffers()
+        end)
+      end)
+    end)
   end,
 })

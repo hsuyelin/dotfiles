@@ -34,13 +34,16 @@ local function split_args(input)
   return vim.split(vim.trim(input), "%s+", { trimempty = true })
 end
 
-local lldb_dap = xcrun_find("lldb-dap")
-if lldb_dap then
-  dap.adapters["lldb-dap"] = {
-    type = "executable",
-    command = lldb_dap,
-    name = "lldb-dap",
-  }
+if is_macos then
+  dap.adapters["lldb-dap"] = function(callback)
+    local lldb_dap = assert(xcrun_find("lldb-dap"),
+      "Cannot find lldb-dap in the selected Xcode toolchain (xcrun --find lldb-dap)")
+    callback({
+      type = "executable",
+      command = lldb_dap,
+      name = "lldb-dap",
+    })
+  end
 end
 
 dap.configurations.swift = {

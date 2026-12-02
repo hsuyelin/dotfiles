@@ -77,7 +77,7 @@ local formatters_by_ft = {
 }
 if is_mac then
   formatters_by_ft.swift = { "swiftformat_custom" }
-  formatters_by_ft.objc  = { "clang_format" }
+  formatters_by_ft.objc  = { "clang-format" }
 end
 
 local custom_formatters = {}
@@ -99,7 +99,7 @@ require("conform").setup({
 
   format_on_save = function(bufnr)
     if AUTO_FORMAT_FT[vim.bo[bufnr].filetype] then
-      return { lsp_fallback = true, timeout_ms = 500 }
+      return { lsp_format = "fallback", timeout_ms = 500 }
     end
   end,
 

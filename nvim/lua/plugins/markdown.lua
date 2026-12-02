@@ -1,10 +1,25 @@
--- NOTE: peek.nvim requires a one-time build after install:
---   cd ~/.local/share/nvim/site/pack/core/opt/peek.nvim && deno task --quiet build:fast
 local gh = function(r) return 'https://github.com/' .. r end
 
 vim.pack.add({
     gh('MeanderingProgrammer/render-markdown.nvim'),
-    gh('toppair/peek.nvim'),
+    {
+        src = gh('toppair/peek.nvim'),
+        data = {
+            -- Upstream logs rejected build tasks without setting a failure exit code.
+            build = {
+                'deno', 'eval',
+                [[Deno.env.set("FAST", "true");
+const report = console.error;
+let failed = false;
+console.error = (...args) => { failed = true; report(...args); };
+await import("./scripts/build.js");
+if (failed) Deno.exit(1);
+for (const file of ["public/main.bundle.js", "public/webview.js", "public/script.bundle.js"]) {
+  if ((await Deno.stat(file)).size === 0) throw new Error(`Empty build output: ${file}`);
+}]],
+            },
+        },
+    },
 })
 
 local markdown = require("render-markdown")
@@ -31,8 +46,8 @@ vim.api.nvim_create_autocmd("FileType", {
             update_on_change = true,
             app          = "browser",
         })
-        vim.api.nvim_buf_create_user_command(0, "PeekOpen",  require("peek").open,  {})
-        vim.api.nvim_buf_create_user_command(0, "PeekClose", require("peek").close, {})
+        vim.api.nvim_create_user_command("PeekOpen",  require("peek").open,  {})
+        vim.api.nvim_create_user_command("PeekClose", require("peek").close, {})
     end,
 })
 

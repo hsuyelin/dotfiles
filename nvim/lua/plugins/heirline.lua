@@ -4,10 +4,10 @@ vim.pack.add({
   gh('rebelot/heirline.nvim'),
 })
 
--- Defer to UiEnter so all highlight groups are ready
-vim.api.nvim_create_autocmd("UiEnter", {
+-- Defer to UIEnter so all highlight groups are ready
+vim.api.nvim_create_autocmd("UIEnter", {
   once = true,
   callback = function()
-    require("plugins.heirline")
+    require("plugins.heirline.init")
   end,
 })
