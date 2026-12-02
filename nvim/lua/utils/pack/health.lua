@@ -36,15 +36,21 @@ function M.check()
       else
         local result = vim.system({ 'git', '-C', plugin.path, 'rev-parse', 'HEAD' }, { text = true }):wait(2000)
         local head = vim.trim(result.stdout or '')
-        if result.code ~= 0 then health.error(name .. ': cannot read Git revision')
+        if result.code ~= 0 then
+          health.error(name .. ': cannot read Git revision\n' .. vim.trim(result.stderr or result.stdout or ''))
         elseif head ~= plugin.rev then health.warn(name .. ': checkout differs from the lockfile', 'Review :Pack check before updating.')
         else health.ok(name .. ': ' .. head:sub(1, 8)) end
         local dirty = vim.system({ 'git', '-C', plugin.path, 'status', '--porcelain', '--untracked-files=no' }, { text = true }):wait(2000)
-        if dirty.code ~= 0 then health.error(name .. ': cannot inspect working tree')
+        if dirty.code ~= 0 then
+          health.error(name .. ': cannot inspect working tree\n' .. vim.trim(dirty.stderr or dirty.stdout or ''))
         elseif dirty.stdout ~= '' then health.warn(name .. ': local tracked changes; update may refuse to overwrite them') end
       end
       if not plugin.active then health.warn(name .. ': unused; eligible for :Pack clean') end
       if manager.build_errors[name] then health.error(name .. ': build failed: ' .. manager.build_errors[name]) end
+      local state = manager.results[name]
+      if state and state.error and state.error ~= manager.build_errors[name] then
+        health.error(name .. ': ' .. state.action .. ' failed\n' .. state.error, 'Open :Pack log for the durable operation report.')
+      end
       if #M.providers(plugin) == 0 then health.info(name .. ': no plugin-specific health provider') end
     end
   end

@@ -241,7 +241,9 @@ Neovim uses `render-markdown.nvim` for inline Markdown rendering and Peek for br
 
 ### Neovim packages
 
-Neovim 0.12+ and Git are required. `<leader>P` or `:Pack` opens the native package dashboard. Use `<Space>` to select rows, `a` to select the filtered list, `/` to filter, and `<Enter>` for source, revision, build and health details. `u` updates selected plugins (or the current row), `U` updates all, `d` removes unused plugins, `x` cleans all unused plugins, and `h` / `H` check selected / all plugins. `b` reruns declared build hooks.
+Neovim 0.12+ and Git are required. `<leader>P`, startup-page `P`, or `:Pack` opens an opaque, centered package panel. The list groups failures and available updates ahead of installed plugins; `1`–`4` switch All, Updates, Errors and Unused views. Use `<Space>` to select rows, `a` to select the visible results, `/` to search, and `<Enter>` for source, target revision and full error details. `?` shows all controls; `L` opens the persistent operation log.
+
+`c` checks selected plugins (or the current row), and `C` checks all plugins. Checks run in the background, show completion progress and per-plugin results, and do not change installed revisions or the lockfile. Closing the panel does not cancel the check; reopening shows its results. `u` / `U` update selected / all plugins, `h` / `H` run health checks, `b` reruns builds, `d` removes unused selections, and `x` cleans all unused plugins.
 
 Commands accept one or several exact plugin names with completion:
 
@@ -255,7 +257,7 @@ Commands accept one or several exact plugin names with completion:
 :Pack delete unused-plugin.nvim
 ```
 
-Updates use `vim.pack`'s native changelog and version resolution: `:write` applies the review, `:quit` cancels. `:Pack! update` applies immediately. Restart Neovim after updates; the manager does not hot-reload plugin Lua modules. `nvim-pack-lock.json` remains the single revision lockfile.
+`:Pack check [names…]` only fetches and compares remote targets. Updates still use `vim.pack`'s native changelog and version resolution: `:write` applies the review, `:quit` cancels. `:Pack! update` applies immediately. Per-plugin failures, build output and operation summaries remain available in the panel and `:Pack log`. Restart Neovim after updates; the manager does not hot-reload plugin Lua modules. `nvim-pack-lock.json` remains the single revision lockfile.
 
 To uninstall permanently, remove the plugin declaration, its setup and callers, restart, then run `:Pack clean`. `:Pack! delete name` (or `D` in the dashboard) explicitly removes an active plugin's installed files and lock entry after confirmation, but does not rewrite your Lua configuration; a remaining declaration reinstalls it next launch. Local plugin changes and build failures are reported by `:Pack health` without modifying the global health reporter.
 
