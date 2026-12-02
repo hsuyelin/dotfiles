@@ -47,12 +47,7 @@ local ViMode = {
 
 local ViModeIcon = {
 	provider = function(self)
-		local icon = self.mode_icons[self.mode:sub(1, 1)] or ""
-		local label = self.mode:upper()
-		if icon == "" then
-			return label
-		end
-		return string.format("%s %s", icon, label)
+		return self.mode_icons[self.mode:sub(1, 1)] or ""
 	end,
 	hl = function(self)
 		return {
