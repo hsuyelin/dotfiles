@@ -190,7 +190,7 @@ weather = true
 [statusBar]
 showAppNames = false
 showIcon = true
-showWorkspaceName = false
+showWorkspaceName = true
 useWorkspaceId = false
 
 [statusMenu]
@@ -525,6 +525,11 @@ bundleId = ""
 id = "D67D6C65-AC22-4112-A4D2-C71BCBAEC439"
 layout = "float"
 
+[[appRules]]
+assignToWorkspace = "11"
+bundleId = "org.openlogi.openlogi"
+id = "C15273A9-4F54-47F3-9624-1612EC49C703"
+
 [[hotkeys]]
 binding = "Unassigned"
 id = "toggleScratchpad.1"
@@ -678,60 +683,52 @@ binding = "Option+Shift+9"
 id = "moveToWorkspace.8"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+A"
 id = "switchWorkspace.9"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Control+Option+Shift+A"
 id = "moveToWorkspace.9"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+B"
 id = "switchWorkspace.10"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Control+Option+Shift+B"
 id = "moveToWorkspace.10"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+C"
 id = "switchWorkspace.11"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Control+Option+Shift+C"
 id = "moveToWorkspace.11"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+D"
 id = "switchWorkspace.12"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Control+Option+Shift+D"
 id = "moveToWorkspace.12"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+E"
 id = "switchWorkspace.13"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Control+Option+Shift+E"
 id = "moveToWorkspace.13"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Option+F"
 id = "switchWorkspace.14"
 
 [[hotkeys]]
-binding = "Unassigned"
+binding = "Control+Option+Shift+F"
 id = "moveToWorkspace.14"
-
-[[hotkeys]]
-binding = "Unassigned"
-id = "switchWorkspace.15"
-
-[[hotkeys]]
-binding = "Unassigned"
-id = "moveToWorkspace.15"
 
 [[hotkeys]]
 binding = "Unassigned"
@@ -774,35 +771,35 @@ binding = "Unassigned"
 id = "moveToWorkspaceSlot.5"
 
 [[hotkeys]]
-binding = "Option+A"
+binding = "Unassigned"
 id = "switchWorkspaceSlot.6"
 
 [[hotkeys]]
-binding = "Control+Option+Shift+A"
+binding = "Unassigned"
 id = "moveToWorkspaceSlot.6"
 
 [[hotkeys]]
-binding = "Option+B"
+binding = "Unassigned"
 id = "switchWorkspaceSlot.7"
 
 [[hotkeys]]
-binding = "Control+Option+Shift+B"
+binding = "Unassigned"
 id = "moveToWorkspaceSlot.7"
 
 [[hotkeys]]
-binding = "Option+C"
+binding = "Unassigned"
 id = "switchWorkspaceSlot.8"
 
 [[hotkeys]]
-binding = "Control+Option+Shift+C"
+binding = "Unassigned"
 id = "moveToWorkspaceSlot.8"
 
 [[hotkeys]]
-binding = "Option+D"
+binding = "Unassigned"
 id = "switchWorkspaceSlot.9"
 
 [[hotkeys]]
-binding = "Control+Option+Shift+D"
+binding = "Unassigned"
 id = "moveToWorkspaceSlot.9"
 
 [[hotkeys]]
@@ -952,10 +949,6 @@ id = "moveColumnToWorkspace.13"
 [[hotkeys]]
 binding = "Unassigned"
 id = "moveColumnToWorkspace.14"
-
-[[hotkeys]]
-binding = "Unassigned"
-id = "moveColumnToWorkspace.15"
 
 [[hotkeys]]
 binding = "Option+Shift+Command+Left Arrow"
@@ -1486,7 +1479,6 @@ name = "5"
 type = "main"
 
 [[workspaces]]
-displayName = "Xcode"
 id = "5953F2BF-A378-4266-91B2-287174C4FA4D"
 layoutType = "niri"
 name = "6"
@@ -1495,7 +1487,6 @@ name = "6"
 type = "secondary"
 
 [[workspaces]]
-displayName = "Terminal"
 id = "A7D5E104-6985-4516-8ED5-07F144F2A33D"
 layoutType = "niri"
 name = "7"
@@ -1504,7 +1495,6 @@ name = "7"
 type = "secondary"
 
 [[workspaces]]
-displayName = "Design"
 id = "0E18F6B0-345A-4078-8B21-33641F07A861"
 layoutType = "niri"
 name = "8"
@@ -1513,7 +1503,6 @@ name = "8"
 type = "secondary"
 
 [[workspaces]]
-displayName = "Comms"
 id = "8D4D711C-2B2F-4FEC-86BF-FA952037738A"
 layoutType = "niri"
 name = "9"
@@ -1522,19 +1511,10 @@ name = "9"
 type = "secondary"
 
 [[workspaces]]
-displayName = "Media"
-id = "C6D2BDE6-55A3-4A51-9C92-CE6CFB02BF01"
-layoutType = "niri"
-name = "10"
-
-[workspaces.monitorAssignment]
-type = "secondary"
-
-[[workspaces]]
 displayName = "A"
 id = "A4A50B55-F442-4FBB-AB1F-82BB80F36C07"
 layoutType = "niri"
-name = "11"
+name = "10"
 
 [workspaces.monitorAssignment]
 type = "secondary"
@@ -1543,7 +1523,7 @@ type = "secondary"
 displayName = "B"
 id = "4C1499B5-2E7E-4D59-87A8-7CDEDC9CA7E5"
 layoutType = "niri"
-name = "12"
+name = "11"
 
 [workspaces.monitorAssignment]
 type = "secondary"
@@ -1552,7 +1532,7 @@ type = "secondary"
 displayName = "C"
 id = "8CF45DC8-7E4F-4A2D-A8D9-9FF7C7FB5E2E"
 layoutType = "niri"
-name = "13"
+name = "12"
 
 [workspaces.monitorAssignment]
 type = "secondary"
@@ -1561,7 +1541,7 @@ type = "secondary"
 displayName = "D"
 id = "E7F8BB93-D2A7-4D02-9E03-4D557F23EAA6"
 layoutType = "niri"
-name = "14"
+name = "13"
 
 [workspaces.monitorAssignment]
 type = "secondary"
@@ -1570,7 +1550,7 @@ type = "secondary"
 displayName = "E"
 id = "4B9F637B-2DE8-4CFA-98D7-F8B3E6936C47"
 layoutType = "niri"
-name = "15"
+name = "14"
 
 [workspaces.monitorAssignment]
 type = "secondary"
@@ -1579,7 +1559,7 @@ type = "secondary"
 displayName = "F"
 id = "0FF7AC91-7214-42B2-9C7A-B4316AA77EFA"
 layoutType = "niri"
-name = "16"
+name = "15"
 
 [workspaces.monitorAssignment]
 type = "secondary"
