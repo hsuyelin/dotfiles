@@ -1,0 +1,58 @@
+--- a/crates/neovim/src/decoration_provider.rs
++++ b/crates/neovim/src/decoration_provider.rs
+@@ -7,7 +7,7 @@
+ use slotmap::SlotMap;
+ 
+ use crate::buffer::{BufferId, Point};
+-use crate::oxi::api;
++use crate::oxi::{api, mlua};
+ use crate::utils::CallbackExt;
+ 
+ #[derive(Clone)]
+@@ -131,19 +131,35 @@
+             }),
+         };
+ 
+-        let opts = api::opts::DecorationProviderOpts::builder()
+-            .on_start(this.on_start().catch_unwind().map(
+-                |maybe_dont_skip_cycle| maybe_dont_skip_cycle.unwrap_or(false),
+-            ))
+-            .on_win(this.on_win().catch_unwind().map(
+-                |maybe_dont_skip_on_lines| {
+-                    maybe_dont_skip_on_lines.unwrap_or(false)
+-                },
+-            ))
+-            .build();
+-
+-        api::set_decoration_provider(namespace_id, &opts)
++        // Use Lua's named options rather than the version-specific C keyset.
++        // Neovim 0.12 added on_range, shifting every subsequent callback.
++        let lua = mlua::lua();
++        let opts = lua.create_table().expect("couldn't create options table");
++        let mut on_start =
++            this.on_start().catch_unwind().map(|maybe_dont_skip_cycle| {
++                maybe_dont_skip_cycle.unwrap_or(false)
++            });
++        opts.raw_set(
++            "on_start",
++            lua.create_function_mut(move |_, args| Ok(on_start(args)))
++                .expect("couldn't create on_start callback"),
++        )
++        .expect("couldn't set on_start callback");
++        let mut on_win =
++            this.on_win().catch_unwind().map(|maybe_dont_skip_on_lines| {
++                maybe_dont_skip_on_lines.unwrap_or(false)
++            });
++        opts.raw_set(
++            "on_win",
++            lua.create_function_mut(move |_, args| Ok(on_win(args)))
++                .expect("couldn't create on_win callback"),
++        )
++        .expect("couldn't set on_win callback");
++        lua.load("return vim.api.nvim_set_decoration_provider")
++            .eval::<mlua::Function>()
++            .expect("couldn't get nvim_set_decoration_provider")
++            .call::<()>((namespace_id, opts))
+             .expect("couldn't set decoration provider");
+ 
+         this
