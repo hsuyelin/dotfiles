@@ -231,9 +231,9 @@ bash bootstrap.sh --terminal=iterm2
 
 The `--terminal` flag is case-insensitive (`--terminal=iTerm2` also works).
 
-To switch terminals after install, re-run with the desired flag. OmniWM applies the matching app rules from `omniwm/settings.toml` automatically.
+To switch terminals after install, re-run with the desired flag. OmniWM applies the matching app rules from `omniwm/settings.luau` automatically.
 
-OmniWM is the sole window manager managed by these dotfiles. Its settings and app rules live in `omniwm/settings.toml`; Ghostty reserves `Alt+N/P` for next/previous workspace navigation. The macOS package list installs the official `omniwm` cask.
+OmniWM is the sole window manager managed by these dotfiles. Its settings and app rules live in `omniwm/settings.luau`; Ghostty reserves `Alt+N/P` for next/previous workspace navigation. The macOS package list installs the official `omniwm` cask. OmniWM 0.9 converts legacy TOML settings to Luau on first launch; the retained TOML files are no longer read. The conversion notice can be dismissed after reviewing its migration report.
 
 Workspaces are presented as `1`–`9` and `A`–`F`. OmniWM 0.8 requires numeric internal IDs, so `A`–`F` map to `10`–`15`. `Option+1`–`9` and `Option+A`–`F` switch directly across monitors; `Option+Shift+1`–`9` and `Control+Option+Shift+A`–`F` move the focused window. SenPlayer, IINA, and Spotify open in `A`; OpenLogi opens in `B`.
 
