@@ -1,62 +1,75 @@
 -- Plugin load order matters: dependencies before dependents
 -- vim.pack.add() installs + adds to rtp; setup() configures
 
-require("plugins.deps")          -- shared deps: plenary, web-devicons, nui, nio
+local function load(mod)
+  local ok, err = pcall(require, mod)
+  if not ok then
+    vim.schedule(function()
+      vim.notify(
+        ("Failed to load %s:\n%s"):format(mod, tostring(err)),
+        vim.log.levels.ERROR,
+        { title = "Plugins" }
+      )
+    end)
+  end
+end
+
+load("plugins.deps")          -- shared deps: plenary, web-devicons, nui, nio
 
 -- UI foundation (colorscheme must be first)
-require("plugins.colorschemes")
+load("plugins.colorschemes")
 
 -- Syntax / parsing (many plugins rely on treesitter)
-require("plugins.treesitter")
+load("plugins.treesitter")
 
 -- LSP tooling
-require("plugins.mason")
-require("plugins.completion")
-require("plugins.lsp")
+load("plugins.mason")
+load("plugins.completion")
+load("plugins.lsp")
 
 -- Search & navigation
-require("plugins.telescope")
-require("plugins.fzf")
-require("plugins.neo-tree")
-require("plugins.media")
-require("plugins.filesystem")
-require("plugins.aerial")
+load("plugins.telescope")
+load("plugins.fzf")
+load("plugins.neo-tree")
+load("plugins.media")
+load("plugins.filesystem")
+load("plugins.aerial")
 
 -- Git
-require("plugins.git")
+load("plugins.git")
 
 -- UI chrome
-require("plugins.ui")
-require("plugins.heirline")
+load("plugins.ui")
+load("plugins.heirline")
 
 -- Editor enhancements
-require("plugins.better-editor")
-require("plugins.editing")
-require("plugins.smear-cursor")
+load("plugins.better-editor")
+load("plugins.editing")
+load("plugins.smear-cursor")
 
 -- Debugger
-require("plugins.dap")
+load("plugins.dap")
 
 -- AI
-require("plugins.ai")
+load("plugins.ai")
 
 -- Language-specific
-require("plugins.go")
-require("plugins.flutter")
-require("plugins.markdown")
+load("plugins.go")
+load("plugins.flutter")
+load("plugins.markdown")
 if vim.uv.os_uname().sysname == "Darwin" then
-  require("plugins.swift")
+  load("plugins.swift")
 end
-require("plugins.lua")
+load("plugins.lua")
 
 -- Notes
-require("plugins.notes")
+load("plugins.notes")
 
 -- Calendar
-require("plugins.calendar")
+load("plugins.calendar")
 
 -- Misc
-require("plugins.competitive")
-require("plugins.collaborative")
-require("plugins.tmux")
-require("plugins.python")
+load("plugins.competitive")
+load("plugins.collaborative")
+load("plugins.tmux")
+load("plugins.python")

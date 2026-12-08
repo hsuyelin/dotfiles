@@ -25,8 +25,16 @@ local function apply_compat_patch(plugin)
 end
 
 local function build(plugin)
+  assert(vim.fn.executable('cargo') == 1, 'cargo is required to build nomad; install Rust via rustup')
   apply_compat_patch(plugin)
   run(plugin, { 'cargo', 'xtask', 'neovim', 'build', '--release' })
+end
+
+local nomad_so = vim.fs.joinpath(
+  vim.fn.stdpath('data'), 'site', 'pack', 'core', 'opt', 'nomad', 'lua', 'nomad.so'
+)
+if vim.fn.executable('cargo') == 0 and not vim.uv.fs_stat(nomad_so) then
+  return
 end
 
 vim.pack.add({
@@ -37,4 +45,16 @@ vim.pack.add({
   },
 })
 
-require("nomad").setup({})
+local ok, nomad = pcall(require, "nomad")
+if not ok then
+  vim.schedule(function()
+    vim.notify(
+      "nomad is not built yet (missing lua/nomad.so). Run :Pack build nomad after installing Rust (rustup/cargo).",
+      vim.log.levels.WARN,
+      { title = "Plugins" }
+    )
+  end)
+  return
+end
+
+nomad.setup({})

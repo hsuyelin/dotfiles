@@ -23,7 +23,19 @@ vim.pack.add({
   },
 })
 
-require("project").setup({
+local ok, project = pcall(require, "project")
+if not ok then
+  vim.schedule(function()
+    vim.notify(
+      "project.nvim failed to load 'project'. If upgraded from ahmedkhalf/project.nvim, run :lua vim.pack.update({ 'project.nvim' }) and restart.",
+      vim.log.levels.WARN,
+      { title = "Plugins" }
+    )
+  end)
+  return
+end
+
+project.setup({
   manual_mode = true,
   patterns = {
     ".git",
@@ -33,4 +45,6 @@ require("project").setup({
   scope_chdir = "global",
 })
 
-require("telescope").load_extension("projects")
+pcall(function()
+  require("telescope").load_extension("projects")
+end)

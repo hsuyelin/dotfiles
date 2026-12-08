@@ -40,6 +40,17 @@ function M.check()
           health.error(name .. ': cannot read Git revision\n' .. vim.trim(result.stderr or result.stdout or ''))
         elseif head ~= plugin.rev then health.warn(name .. ': checkout differs from the lockfile', 'Review :Pack check before updating.')
         else health.ok(name .. ': ' .. head:sub(1, 8)) end
+        local origin = vim.system({ 'git', '-C', plugin.path, 'remote', 'get-url', 'origin' }, { text = true }):wait(2000)
+        if origin.code == 0 and plugin.spec.src then
+          local actual = manager.normalize_url(origin.stdout)
+          local expected = manager.normalize_url(plugin.spec.src)
+          if actual ~= '' and expected ~= '' and actual ~= expected then
+            health.warn(
+              ('%s: remote origin differs from config (%s -> %s)'):format(name, actual, expected),
+              ('Run :lua vim.pack.update({ %q }) and restart.'):format(name)
+            )
+          end
+        end
         local dirty = vim.system({ 'git', '-C', plugin.path, 'status', '--porcelain', '--untracked-files=no' }, { text = true }):wait(2000)
         if dirty.code ~= 0 then
           health.error(name .. ': cannot inspect working tree\n' .. vim.trim(dirty.stderr or dirty.stdout or ''))

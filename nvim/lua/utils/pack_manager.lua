@@ -467,4 +467,89 @@ api.nvim_create_autocmd('PackChanged', {
   end,
 })
 
+local function normalize_url(url)
+  return (vim.trim(url or ''):gsub('/+$', ''):gsub('%.git$', ''))
+end
+
+function M.normalize_url(url)
+  return normalize_url(url)
+end
+
+-- Detect installed plugins whose Git origin differs from the configured spec.src.
+-- Runs asynchronously with bounded concurrency so startup is never blocked.
+function M.check_source_drift(on_done)
+  if vim.fn.executable('git') == 0 then
+    if on_done then on_done({}) end
+    return
+  end
+  local targets = {}
+  for _, plugin in ipairs(M.list()) do
+    if plugin.active and plugin.spec.src and vim.fn.isdirectory(plugin.path) == 1 then
+      targets[#targets + 1] = plugin
+    end
+  end
+  if #targets == 0 then
+    if on_done then on_done({}) end
+    return
+  end
+
+  local drifted, next_index, running, finished, completed = {}, 1, 0, 0, false
+  local pump
+  pump = function()
+    while running < 8 and next_index <= #targets do
+      local plugin = targets[next_index]
+      next_index, running = next_index + 1, running + 1
+      local ok = pcall(vim.system, { 'git', '--no-optional-locks', '-C', plugin.path, 'remote', 'get-url', 'origin' }, {
+        text = true,
+        timeout = 5000,
+      }, function(res)
+        vim.schedule(function()
+          if res.code == 0 then
+            local actual = normalize_url(res.stdout)
+            local expected = normalize_url(plugin.spec.src)
+            if actual ~= '' and expected ~= '' and actual ~= expected then
+              drifted[#drifted + 1] = {
+                name = plugin.spec.name,
+                actual = actual,
+                expected = expected,
+              }
+            end
+          end
+          running, finished = running - 1, finished + 1
+          pump()
+        end)
+      end)
+      if not ok then
+        running, finished = running - 1, finished + 1
+      end
+    end
+    if finished == #targets and not completed then
+      completed = true
+      table.sort(drifted, function(a, b) return a.name:lower() < b.name:lower() end)
+      if on_done then
+        on_done(drifted)
+      elseif #drifted > 0 then
+        local names = vim.tbl_map(function(item) return item.name end, drifted)
+        local quoted = vim.tbl_map(function(n) return ("%q"):format(n) end, names)
+        local lines = {
+          ('Detected %d plugin(s) with outdated Git remote(s): %s'):format(#drifted, table.concat(names, ', ')),
+          ('Run :lua vim.pack.update({ %s }) and restart Neovim.'):format(table.concat(quoted, ', ')),
+        }
+        log(table.concat(lines, '\n'))
+        notify(table.concat(lines, '\n'), vim.log.levels.WARN)
+      end
+    end
+  end
+  pump()
+end
+
+api.nvim_create_autocmd('VimEnter', {
+  group = api.nvim_create_augroup('NativePackageSourceDrift', { clear = true }),
+  once = true,
+  callback = function()
+    if #api.nvim_list_uis() == 0 then return end
+    M.check_source_drift()
+  end,
+})
+
 return M
