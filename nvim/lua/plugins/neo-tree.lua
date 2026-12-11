@@ -78,7 +78,8 @@ end
 require("neo-tree").setup({
   enable_git_status = true,
   popup_border_style = "rounded",
-  close_if_last_window = true,
+  -- Closing an editor split must not schedule a quit while buffers may be dirty.
+  close_if_last_window = false,
 
   window = {
     width = 30,
