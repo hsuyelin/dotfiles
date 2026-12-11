@@ -50,6 +50,14 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   alias xcode='"${XDG_CONFIG_HOME}/bin/xcode.sh"'
 fi
 
+# Local databases are opt-in; shared dotfiles never create them automatically.
+unalias devdb 2>/dev/null
+if [[ -d "${XDG_CONFIG_HOME:-$HOME/.config}/postgreSQL" &&
+      -d "${XDG_CONFIG_HOME:-$HOME/.config}/redis" &&
+      -r "${XDG_CONFIG_HOME:-$HOME/.config}/bin/devdb.sh" ]]; then
+  alias devdb='bash "${XDG_CONFIG_HOME:-$HOME/.config}/bin/devdb.sh"'
+fi
+
 # omni-app-id: list managed apps or filter by an application-name keyword.
 omni-app-id() {
   if ! command -v omniwmctl >/dev/null 2>&1; then

@@ -333,6 +333,24 @@ Then:
 
 ---
 
+## Local Development Databases
+
+`devdb start|stop|restart|status|reset` manages PostgreSQL and Redis together, without Homebrew services or login autostart. The Zsh alias is enabled only when both gitignored `postgreSQL/` and `redis/` directories exist under `XDG_CONFIG_HOME`; the script also checks this at invocation time. Open a new shell after provisioning them.
+
+- `start`: starts only stopped services, then prints connection settings. Already-running services are not restarted.
+- `stop`: stops both services; already-stopped services are reported without error.
+- `restart`: stops both services before starting either, then prints connection settings. Stopped services are simply started.
+- `status`: reports each service's state, connection address, start time, PID, and main-process resident memory (RSS, not total PostgreSQL worker/shared memory); stopped services show `-` for time and memory. Exits nonzero unless both are running.
+- `reset`: prompts for `RESET`, stops both services, permanently deletes **all PostgreSQL databases and Redis keys**, persistence, logs, state and caches, then initializes a fresh PostgreSQL cluster with the existing password. Configuration, credentials, binaries and directory links are retained. Services remain stopped; run `devdb start` and let your application recreate its schema. Use `devdb reset --yes` only for intentional unattended data destruction. Redis is shut down without saving because its storage is being discarded. If stopping fails, no storage is deleted. Only the six dedicated XDG directories are accepted; mismatched/overlapping paths are rejected. A failed replacement initialization leaves old storage untouched, with services stopped. Reset does not migrate data or repair incompatible configuration/binaries; it can rebuild an incompatible PostgreSQL data directory using the currently linked version.
+
+Local configuration and password files live in `postgreSQL/` and `redis/`. Their `bin`, `data`, `state`, and `cache` links point to the installed binaries and XDG locations: durable data in `${XDG_DATA_HOME:-~/.local/share}`, logs/sockets in `${XDG_STATE_HOME:-~/.local/state}`, and disposable caches in `${XDG_CACHE_HOME:-~/.cache}`. PostgreSQL and Redis do not use a general on-disk cache directory; these cache directories are reserved, not database storage. Private configuration records the provisioned absolute paths; changing XDG roots later requires updating configuration and links while services are stopped.
+
+Both services listen only on `127.0.0.1` and require passwords for TCP connections. `start`, `restart`, and `status` read the private password files and print complete, copyable authenticated URLs, with usernames/passwords percent-encoded. This includes stopped-service addresses in `status`. **Output contains credentials: do not share screenshots or logs, and protect redirected output.** PostgreSQL's `pgpass` can also be used with `PGPASSFILE`, and Redis's password with `REDISCLI_AUTH`. Redis uses AOF persistence (`everysec`, up to about one second of writes at risk on a crash), a 256 MiB memory limit, and `noeviction`; writes fail rather than silently evicting stored keys at the limit. PostgreSQL uses 128 MiB shared buffers and at most 50 connections. These defaults target local development, not production.
+
+`bin/devdb.sh` works from any working directory. Logs are colored on a terminal, plain when redirected, and respect `NO_COLOR`. Neither shell startup nor the script installs packages or registers services; another machine must explicitly provision its own private directories and configuration before opting in. Only an explicitly confirmed `reset` initializes a fresh database cluster.
+
+---
+
 ## Zsh Path Completion
 
 Press `Tab` after a path argument (`cd`, `ls`, and other commands): completion tries case-insensitive prefixes first, then substrings, and finally typo correction. For an `IAZWatch/` directory, both `cd watch<Tab>` and `cd wtach<Tab>` complete its real name. Multiple candidates open the existing fzf-tab picker on the first Tab; a single candidate is inserted directly.
