@@ -1,5 +1,5 @@
 --[[ uosc | https://github.com/tomasklaen/uosc ]]
-local uosc_version = '5.12.0'
+local uosc_version = '5.13.0'
 
 mp.commandv('script-message', 'uosc-version', uosc_version)
 
@@ -143,6 +143,7 @@ local config_defaults = {
 		foreground_text = serialize_rgba('000000').color,
 		background = serialize_rgba('000000').color,
 		background_text = serialize_rgba('ffffff').color,
+		window_border = serialize_rgba('000000').color,
 		curtain = serialize_rgba('111111').color,
 		success = serialize_rgba('a5e075').color,
 		error = serialize_rgba('ff616e').color,
@@ -335,7 +336,7 @@ function create_default_menu_items()
 				{
 					title = t('Aspect ratio'),
 					items = {
-						{title = t('Default'), value = 'set video-aspect-override "-1"'},
+						{title = t('Default'), value = 'set video-aspect-override no'},
 						{title = '16:9', value = 'set video-aspect-override "16:9"'},
 						{title = '4:3', value = 'set video-aspect-override "4:3"'},
 						{title = '2.35:1', value = 'set video-aspect-override "2.35:1"'},
@@ -800,14 +801,13 @@ mp.observe_property('core-idle', 'native', create_state_setter('core_idle'))
 ---@param callback fun(event: table)
 ---@param flags nil|string
 function bind_command(name, callback, flags)
-	local function run(...)
+	mp.add_key_binding(nil, name, function(...)
 		if key_binding_overwrites[name] then
 			mp.command(key_binding_overwrites[name])
 		else
 			callback(...)
 		end
-	end
-	mp.add_key_binding(nil, name, run, flags)
+	end, flags)
 end
 
 bind_command('toggle-ui', function() Elements:toggle({'timeline', 'controls', 'volume', 'top_bar'}) end)
@@ -957,7 +957,10 @@ bind_command('show-in-directory', function()
 end)
 bind_command('stream-quality', open_stream_quality_menu)
 bind_command('open-file', function() open_open_file_menu() end)
-bind_command('shuffle', function() set_state('shuffle', not state.shuffle) end)
+bind_command('shuffle', function()
+	set_state('shuffle', not state.shuffle)
+	mp.osd_message(state.shuffle and t('Shuffle ON') or t('Shuffle OFF'))
+end)
 bind_command('items', function()
 	if state.has_playlist then
 		mp.command('script-binding uosc/playlist')
@@ -1081,6 +1084,10 @@ end)
 --[[ MESSAGE HANDLERS ]]
 
 mp.register_script_message('open-file-menu', open_open_file_menu)
+mp.register_script_message('refresh-default-menu', function()
+	local menu = Menu:is_open('menu')
+	if menu then menu:update_items(get_menu_items()) end
+end)
 mp.register_script_message('show-submenu', function(id) toggle_menu_with_items({submenu = id}) end)
 mp.register_script_message('show-submenu-blurred', function(id)
 	toggle_menu_with_items({submenu = id, mouse_nav = true})
@@ -1090,7 +1097,7 @@ mp.register_script_message('open-menu', function(json, submenu_id)
 	if type(data) ~= 'table' or type(data.items) ~= 'table' then
 		msg.error('open-menu: received json didn\'t produce a table with menu configuration')
 	else
-		open_command_menu(data, {submenu = submenu_id, on_close = data.on_close})
+		open_command_menu(data, {submenu = submenu_id, on_close = data.on_close, mouse_nav = data.mouse_nav})
 	end
 end)
 mp.register_script_message('update-menu', function(json)

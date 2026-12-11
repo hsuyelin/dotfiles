@@ -1,0 +1,775 @@
+diff --git a/scripts/uosc/bin/ziggy-linux b/scripts/uosc/bin/ziggy-linux
+old mode 100755
+new mode 100644
+diff --git a/scripts/uosc/bin/ziggy-windows.exe b/scripts/uosc/bin/ziggy-windows.exe
+old mode 100755
+new mode 100644
+diff --git a/scripts/uosc/elements/Button.lua b/scripts/uosc/elements/Button.lua
+index ea85a8d..5cdf7e9 100644
+--- a/scripts/uosc/elements/Button.lua
++++ b/scripts/uosc/elements/Button.lua
+@@ -15,6 +15,7 @@ function Button:init(id, props)
+ 	self.active = props.active
+ 	self.tooltip = props.tooltip
+ 	self.badge = props.badge
++	self.inline_badge = props.inline_badge
+ 	self.foreground = props.foreground or fg
+ 	self.background = props.background or bg
+ 	self.is_clickable = true
+@@ -59,9 +60,39 @@ function Button:render()
+ 	-- Tooltip on hover
+ 	if is_hover and self.tooltip then ass:tooltip(self, self.tooltip) end
+ 
++	if self.inline_badge and self.badge and self.badge ~= '' then
++		local height, width = self.by - self.ay, self.bx - self.ax
++		local icon_size = self.icon and self.icon ~= '' and round(height * 0.62) or 0
++		local gap = icon_size > 0 and round(height * 0.16) or 0
++		local badge = tostring(self.badge)
++		local text = ass_escape(badge)
++		local border = self.active and 0 or options.text_border * state.scale
++		local text_opts = {
++			size = round(height * 0.54), color = foreground, opacity = visibility,
++			border = border, border_color = background,
++			clip = '\\clip(' .. round(self.ax) .. ',' .. round(self.ay) .. ',' .. round(self.bx) .. ',' .. round(self.by) .. ')',
++		}
++		local text_size = text_width(badge, text_opts)
++		local available = math.max(1, width - icon_size - gap - 8 * state.scale)
++		if text_size > available then
++			text_opts.size = text_opts.size * available / text_size
++			text_size = text_width(badge, text_opts)
++		end
++		local x = self.ax + (width - icon_size - gap - text_size) / 2
++		local y = round(self.ay + height / 2)
++		if icon_size > 0 then
++			ass:icon(round(x + icon_size / 2), y, icon_size, self.icon, {
++				color = foreground, opacity = visibility,
++				border = border, border_color = background,
++			})
++		end
++		ass:txt(round(x + icon_size + gap), y, 4, text, text_opts)
++		return ass
++	end
++
+ 	-- Badge
+ 	local icon_clip
+-	if self.badge then
++	if self.badge and self.badge ~= '' then
+ 		local badge_font_size = self.font_size * 0.6
+ 		local badge_opts = {size = badge_font_size, color = background, opacity = visibility}
+ 		local badge_width = text_width(self.badge, badge_opts)
+diff --git a/scripts/uosc/elements/Controls.lua b/scripts/uosc/elements/Controls.lua
+index 20c7736..d23ac6d 100644
+--- a/scripts/uosc/elements/Controls.lua
++++ b/scripts/uosc/elements/Controls.lua
+@@ -42,12 +42,12 @@ function Controls:init_options()
+ 		audio = 'command:graphic_eq:script-binding uosc/audio#audio>1?' .. t('Audio'),
+ 		['audio-device'] = 'command:speaker:script-binding uosc/audio-device?' .. t('Audio device'),
+ 		video = 'command:theaters:script-binding uosc/video#video>1?' .. t('Video'),
+-		playlist = 'command:list_alt:script-binding uosc/playlist?' .. t('Playlist'),
++		playlist = 'command:list_alt:script-binding uosc/playlist#playlist>1?' .. t('Playlist'),
+ 		chapters = 'command:bookmark:script-binding uosc/chapters#chapters>0?' .. t('Chapters'),
+ 		['editions'] = 'command:bookmarks:script-binding uosc/editions#editions>1?' .. t('Editions'),
+ 		['stream-quality'] = 'command:high_quality:script-binding uosc/stream-quality?' .. t('Stream quality'),
+ 		['open-file'] = 'command:file_open:script-binding uosc/open-file?' .. t('Open file'),
+-		['items'] = 'command:list_alt:script-binding uosc/items?' .. t('Playlist/Files'),
++		['items'] = 'command:list_alt:script-binding uosc/items#playlist>1?' .. t('Playlist/Files'),
+ 		prev = 'command:arrow_back_ios:script-binding uosc/prev?' .. t('Previous'),
+ 		next = 'command:arrow_forward_ios:script-binding uosc/next?' .. t('Next'),
+ 		first = 'command:first_page:script-binding uosc/first?' .. t('First'),
+@@ -178,18 +178,20 @@ function Controls:init_options()
+ 				if badge then self:register_badge_updater(badge, element) end
+ 			end
+ 		elseif kind == 'button' then
+-			if #params ~= 1 then
+-				mp.error(string.format(
+-					'managed button needs 1 parameter, %d received: %s', #params, table.concat(params, '/')
++			if #params < 1 or #params > 2 then
++				msg.error(string.format(
++					'managed button needs a name and an optional width ratio: %s', table.concat(params, '/')
+ 				))
+ 			else
++				local ratio = math.max(1, tonumber(params[2]) or 1)
+ 				local element = ManagedButton:new('control_' .. i, {
+ 					name = params[1],
++					inline_badge = ratio > 1,
+ 					render_order = self.render_order,
+ 					anchor_id = 'controls',
+ 					on_hide = function() self:reflow() end,
+ 				})
+-				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
++				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = ratio})
+ 			end
+ 		elseif kind == 'speed' then
+ 			if not Elements.speed then
+@@ -271,6 +273,9 @@ function Controls:register_badge_updater(badge, element)
+ 			for _, track in ipairs(value) do if track.type == prop then count = count + 1 end end
+ 			return count
+ 		end
++	elseif prop == 'playlist' then
++		observable_name = 'playlist-count'
++		serializer = function(count) return count end
+ 	else
+ 		local parts = split(prop, '@')
+ 		-- Support both new `prop@owner` and old `@prop` syntaxes
+@@ -354,15 +359,16 @@ function Controls:update_dimensions()
+ 			local control = self.layout[i]
+ 
+ 			if control.sizing ~= 'gap' and control.sizing ~= 'space' then
++				local item_spacing = i ~= #self.layout and spacing or 0
+ 				control.hide = true
+ 				if control.element then control.element.enabled = false end
+ 				if control.sizing == 'static' then
+ 					local width = size * control.scale * control.ratio
+-					min_content_width = min_content_width - width - spacing
+-					statics_width = statics_width - width - spacing
++					min_content_width = min_content_width - width - item_spacing
++					statics_width = statics_width - width - item_spacing
+ 				elseif control.sizing == 'dynamic' then
+-					statics_width = statics_width - spacing
+-					min_content_width = min_content_width - size * control.scale * control.ratio_min - spacing
++					statics_width = statics_width - item_spacing
++					min_content_width = min_content_width - size * control.scale * control.ratio_min - item_spacing
+ 					max_dynamics_width = max_dynamics_width - size * control.scale * control.ratio
+ 					dynamic_units = dynamic_units - control.scale * control.ratio
+ 				end
+@@ -374,8 +380,8 @@ function Controls:update_dimensions()
+ 
+ 	-- Lay out the elements
+ 	local current_x = self.ax
+-	local width_for_dynamics = available_width - statics_width
+-	local empty_space_width = width_for_dynamics - max_dynamics_width
++	local width_for_dynamics = math.max(0, available_width - statics_width)
++	local empty_space_width = math.max(0, width_for_dynamics - max_dynamics_width)
+ 	local width_for_gaps = math.min(empty_space_width, size * gaps)
+ 
+ 	-- Calculate per-space widths: if exactly 2 spaces, center content between them absolutely
+@@ -384,6 +390,7 @@ function Controls:update_dimensions()
+ 		-- Measure content width in each section: before space1, between spaces, after space2
+ 		local section = 1
+ 		local section_widths = {0, 0, 0}
++		local middle_trailing_spacing = 0
+ 		for c, control in ipairs(self.layout) do
+ 			if not control.hide then
+ 				if control.sizing == 'space' then
+@@ -401,13 +408,16 @@ function Controls:update_dimensions()
+ 							+ (c ~= #self.layout and spacing or 0)
+ 					end
+ 					section_widths[section] = section_widths[section] + w
++					if section == 2 then
++						middle_trailing_spacing = control.element and c ~= #self.layout and spacing or 0
++					end
+ 				end
+ 			end
+ 		end
+ 		local left_w, middle_w = section_widths[1], section_widths[2]
+ 		local total_space = empty_space_width - width_for_gaps
+ 		-- For absolute centering: space1 + left_w + middle_w/2 = available_width/2
+-		local space1 = (available_width - middle_w) / 2 - left_w + spacing / 2
++		local space1 = (available_width - middle_w + middle_trailing_spacing) / 2 - left_w
+ 		local space2 = total_space - space1
+ 		-- Clamp: both spaces must be non-negative. If one side would go negative,
+ 		-- transfer the deficit to the other side so space1 + space2 == total_space
+@@ -449,7 +459,7 @@ function Controls:update_dimensions()
+ 
+ 			local bx = current_x + width
+ 			if element then element:set_coordinates(round(current_x), round(self.by - height), bx, self.by) end
+-			current_x = element and bx + spacing or bx
++			current_x = element and c ~= #self.layout and bx + spacing or bx
+ 		end
+ 	end
+ 
+diff --git a/scripts/uosc/elements/ManagedButton.lua b/scripts/uosc/elements/ManagedButton.lua
+index e36bf59..0e161e1 100644
+--- a/scripts/uosc/elements/ManagedButton.lua
++++ b/scripts/uosc/elements/ManagedButton.lua
+@@ -16,9 +16,9 @@ function ManagedButton:init(id, props)
+ 	---@type boolean
+ 	self.hide = nil
+ 	---@type fun(hide: boolean) | nil
+-	self.on_hide = nil
+ 	Button.init(self, id, table_assign({}, props, {on_click = function() execute_command(self.command) end}))
+ 	self:update(buttons:get(props.name))
++	self.on_hide = props.on_hide
+ 	self:register_disposer(buttons:subscribe(props.name, function(data) self:update(data) end))
+ end
+ 
+diff --git a/scripts/uosc/elements/Menu.lua b/scripts/uosc/elements/Menu.lua
+index dc0a7aa..87c68af 100644
+--- a/scripts/uosc/elements/Menu.lua
++++ b/scripts/uosc/elements/Menu.lua
+@@ -633,7 +633,7 @@ end
+ function Menu:activate_selected_item(shortcut, is_pointer)
+ 	local menu = self.current
+ 	local item = menu.items[menu.selected_index]
+-	if item then
++	if item and item.selectable ~= false then
+ 		-- Is submenu
+ 		if item.items then
+ 			if not self.mouse_nav then
+@@ -702,7 +702,8 @@ end
+ ---@param shortcut? Shortcut
+ function Menu:handle_cursor_up(shortcut)
+ 	if self.proximity_raw <= -self.padding and self.drag_last_y and not self.is_dragging
+-	and self.mouse_hovered_index == self.current.selected_index then
++		and not self.hovered_action and self.mouse_hovered_index ~= nil
++		and self.mouse_hovered_index == self.current.selected_index then
+ 		self:activate_selected_item(shortcut, true)
+ 	end
+ 	if self.is_dragging then
+@@ -1378,6 +1379,8 @@ function Menu:render()
+ 
+ 	local ass = assdraw.ass_new()
+ 	local icon_size = self.font_size
++	self.mouse_hovered_index = nil
++	self.hovered_action = false
+ 
+ 	---@param menu MenuStack
+ 	---@param x number
+@@ -1452,15 +1455,15 @@ function Menu:render()
+ 			local is_selected = menu.selected_index == index
+ 			local item_rect_hitbox = {
+ 				ax = content_rect.ax,
+-				ay = math.max(item_ay, bg_rect.ay),
++				ay = math.max(item_ay, content_rect.ay),
+ 				bx = bg_rect.bx + (item.items and self.gap or -self.padding), -- to bridge the submenu gap with cursor
+-				by = math.min(item_ay + self.scroll_step, bg_rect.by),
++				by = math.min(item_ay + self.scroll_step, content_rect.by),
+ 			}
+ 
+-			-- Select hovered item
+-			if is_current and self.mouse_nav
+-				and (submenu_is_hovered or get_point_to_rectangle_proximity(cursor, item_rect_hitbox) <= 0) then
+-				self.mouse_hovered_index = index
++			-- Hover is independent of keyboard selection and item availability.
++			local hovered = is_current and get_point_to_rectangle_proximity(cursor, item_rect_hitbox) <= 0
++			if hovered then self.mouse_hovered_index = index end
++			if is_current and self.mouse_nav and (submenu_is_hovered or hovered) then
+ 				-- Do not select items if cursor is moving towards a submenu
+ 				if item.selectable ~= false and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect)) then
+ 					menu.selected_index = index
+@@ -1555,10 +1558,12 @@ function Menu:render()
+ 						})
+ 
+ 						-- Re-use rect as a hitbox by growing it so it bridges gaps to prevent flickering
+-						rect.ay, rect.by, rect.bx = item_ay, item_ay + self.scroll_step, rect.bx + margin
++						rect.ay, rect.by, rect.bx = math.max(item_ay, content_rect.ay),
++							math.min(item_ay + self.scroll_step, content_rect.by), rect.bx + margin
+ 
+ 						-- Select action on cursor hover
+-						if self.mouse_nav and get_point_to_rectangle_proximity(cursor, rect) <= 0 then
++						if is_current and self.mouse_nav and get_point_to_rectangle_proximity(cursor, rect) <= 0 then
++							self.hovered_action = true
+ 							cursor:zone('primary_click', rect, self:create_action(function(shortcut)
+ 								self:activate_selected_item(shortcut, true)
+ 							end))
+diff --git a/scripts/uosc/elements/Timeline.lua b/scripts/uosc/elements/Timeline.lua
+index 859eab7..01dba8c 100644
+--- a/scripts/uosc/elements/Timeline.lua
++++ b/scripts/uosc/elements/Timeline.lua
+@@ -204,7 +204,7 @@ function Timeline:render()
+ 			self:handle_cursor_down()
+ 			cursor:once('primary_up', function() self:handle_cursor_up() end)
+ 		end)
+-		if #options.timeline_mbtn_right > 0 then
++		if #options.timeline_mbtn_right > 0 and not Menu:is_open() then
+ 			cursor:zone('secondary_down', self, function()
+ 				self:cursor_command(options.timeline_mbtn_right)
+ 			end)
+@@ -509,8 +509,13 @@ function Timeline:render()
+ 
+ 		-- Chapter title
+ 		if config.opacity.chapters > 0 and #state.chapters > 0 then
+-			local _, chapter = itable_find(state.chapters, function(c) return hovered_seconds >= c.time end,
+-				#state.chapters, 1)
++			local chapter = hovered_chapter
++			if not chapter then
++				local _, current = itable_find(state.chapters, function(c)
++					return hovered_seconds >= c.time and not c.is_bookmark
++				end, #state.chapters, 1)
++				chapter = current
++			end
+ 			if chapter and not chapter.is_end_only then
+ 				ass:tooltip(tooltip_anchor, chapter.title_wrapped, {
+ 					size = self.font_size,
+diff --git a/scripts/uosc/elements/TopBar.lua b/scripts/uosc/elements/TopBar.lua
+index 4174f7a..ca668b2 100644
+--- a/scripts/uosc/elements/TopBar.lua
++++ b/scripts/uosc/elements/TopBar.lua
+@@ -139,13 +139,14 @@ function TopBar:update_render_titles()
+ end
+ 
+ function TopBar:select_current_chapter()
+-	local current_chapter_index = self.current_chapter and self.current_chapter.index
+ 	local current_chapter
+-	if state.time and state.chapters then
+-		_, current_chapter = itable_find(state.chapters, function(c) return state.time >= c.time end, #state.chapters, 1)
++	if state.time then
++		local _, chapter = itable_find(state.chapters, function(c)
++			return state.time >= c.time and not c.is_bookmark
++		end, #state.chapters, 1)
++		current_chapter = chapter
+ 	end
+-	local new_chapter_index = current_chapter and current_chapter.index
+-	if current_chapter_index ~= new_chapter_index then
++	if self.current_chapter ~= current_chapter then
+ 		self.current_chapter = current_chapter
+ 		if itable_has(config.top_bar_flash_on, 'chapter') then
+ 			self:flash()
+@@ -367,7 +368,13 @@ function TopBar:render()
+ 				local padding_half = round(padding / 2)
+ 				local prefix, postfix = left_aligned and '' or '└ ', left_aligned and ' ┘' or ''
+ 				local text = prefix .. self.current_chapter.index .. ': ' .. self.current_chapter.title .. postfix
+-				local next_chapter = state.chapters[self.current_chapter.index + 1]
++				local next_index = self.current_chapter.index + 1
++				local next_chapter
++				if next_index <= #state.chapters then
++					local _, chapter = itable_find(state.chapters, function(c) return not c.is_bookmark end,
++						next_index, #state.chapters)
++					next_chapter = chapter
++				end
+ 				local chapter_end = next_chapter and next_chapter.time or state.duration or 0
+ 				local remaining_time = ((state.time or 0) - chapter_end) /
+ 					(options.destination_time == 'time-remaining' and 1 or state.speed)
+diff --git a/scripts/uosc/intl/zh-hans.json b/scripts/uosc/intl/zh-hans.json
+index 5411c65..96a7666 100644
+--- a/scripts/uosc/intl/zh-hans.json
++++ b/scripts/uosc/intl/zh-hans.json
+@@ -16,6 +16,9 @@
+ 	"Audio tracks": "音频轨道",
+ 	"Chapter %s": "第 %s 章",
+ 	"Chapters": "章节",
++	"Check for updates": "检查更新",
++	"Check for uosc updates": "检查 uosc 更新",
++	"Checking for updates": "正在检查更新",
+ 	"Copied to clipboard": "已复制到剪贴板",
+ 	"Default": "默认",
+ 	"Default %s": "默认 %s",
+@@ -49,6 +52,7 @@
+ 	"Next page": "下一页",
+ 	"No file": "无文件",
+ 	"Open config folder": "打开配置文件夹",
++	"Open changelog": "打开更新日志",
+ 	"Open file": "打开文件",
+ 	"Open in browser": "在浏览器中打开",
+ 	"Open in mpv": "在 mpv 中打开",
+diff --git a/scripts/uosc/lib/cursor.lua b/scripts/uosc/lib/cursor.lua
+index db671a5..0c7a14c 100644
+--- a/scripts/uosc/lib/cursor.lua
++++ b/scripts/uosc/lib/cursor.lua
+@@ -231,32 +231,19 @@ end
+ function cursor:decide_keybinds()
+ 	local new_levels = {mbtn_left = 0, mbtn_right = 0, wheel = 0}
+ 	self.is_dragging_prevented = false
+-
+-	-- Check global events.
+-	for name, handlers in ipairs(self.handlers) do
+-		local binding = self.event_binding_map[name]
+-		if binding then
+-			new_levels[binding] = math.max(new_levels[binding], #handlers > 0 and 1 or 0)
++	if not self.disabled then
++		for name, handlers in pairs(self.handlers) do
++			local binding = self.event_binding_map[name]
++			if binding and #handlers > 0 then new_levels[binding] = 1 end
+ 		end
+-	end
+-
+-	-- Check zones.
+-	for _, zone in ipairs(self.zones) do
+-		local binding = self.event_binding_map[zone.event]
+-		if binding and cursor:collides_with(zone.hitbox) then
+-			local new_level = (self.window_dragging_blockers[zone.event] and zone.hitbox.window_drag ~= true) and 2
+-				or math.max(new_levels[binding], zone.hitbox.window_drag == false and 2 or 1)
+-
+-			-- We only allow dragging preventing levels when cursor is on top of the draggable element,
+-			-- otherwise it breaks window dragging. This means touch devices need to tap the draggable
+-			-- element before they can start dragging it. Can't think of a way around this atm.
+-			if new_level > 1 and not cursor:collides_with(zone.hitbox) then
+-				new_level = 1
+-			end
+ 
+-			new_levels[binding] = math.max(new_levels[binding], new_level)
+-			if new_level > 1 then
+-				self.is_dragging_prevented = true
++		for _, zone in ipairs(self.zones) do
++			local binding = self.event_binding_map[zone.event]
++			if binding and self:collides_with(zone.hitbox) then
++				local level = ((self.window_dragging_blockers[zone.event] and zone.hitbox.window_drag ~= true)
++					or zone.hitbox.window_drag == false) and 2 or 1
++				new_levels[binding] = math.max(new_levels[binding], level)
++				if level == 2 then self.is_dragging_prevented = true end
+ 			end
+ 		end
+ 	end
+@@ -408,17 +395,28 @@ end
+ 
+ ---@param id string
+ function cursor:register_disabler(id)
++	if itable_index_of(self.disablers, id) then return end
+ 	self.disablers[#self.disablers + 1] = id
+-	if #self.disablers > 0 then
+-		cursor.disabled = true
++	if not self.disabled then
++		self.disabled = true
++		-- Release drag listeners only; no zone activation or input.conf event forwarding.
++		for i = #self.handlers.primary_up, 1, -1 do self.handlers.primary_up[i]() end
++		for event in pairs(self.last_events) do self.last_events[event] = nil end
+ 		self:leave()
++		self:decide_keybinds()
+ 	end
+ end
+ 
+ ---@param id string
+ function cursor:unregister_disabler(id)
+-	self.disablers = itable_filter(self.disablers, function(item) return item ~= id end)
+-	if #self.disablers == 0 then cursor.disabled = false end
++	local index = itable_index_of(self.disablers, id)
++	if index then table.remove(self.disablers, index) end
++	if #self.disablers == 0 and self.disabled then
++		self.disabled = false
++		local mouse = mp.get_property_native('mouse-pos')
++		if mouse and mouse.hover then self:move(mouse.x, mouse.y) end
++		self:decide_keybinds()
++	end
+ end
+ 
+ ---@param event string
+@@ -493,5 +491,9 @@ mp.observe_property('user-data/mpv/console/open', 'bool', function(_, value)
+ 	if value == true then cursor:register_disabler('console')
+ 	else cursor:unregister_disabler('console') end
+ end)
++mp.observe_property('user-data/visual_bookmark/open', 'bool', function(_, value)
++	if value == true then cursor:register_disabler('visual-bookmark')
++	else cursor:unregister_disabler('visual-bookmark') end
++end)
+ 
+ return cursor
+diff --git a/scripts/uosc/lib/menus.lua b/scripts/uosc/lib/menus.lua
+index 41752f4..77889bf 100644
+--- a/scripts/uosc/lib/menus.lua
++++ b/scripts/uosc/lib/menus.lua
+@@ -39,9 +39,15 @@ function open_command_menu(data, opts)
+ 	return menu
+ end
+ 
++-- Public JSON menu rendering lives in the companion. Keep this dispatch for
++-- show-submenu, which has no overwrite-binding equivalent in uosc 5.13.0.
++
+ ---@param opts? OpenCommandMenuOptions
+ function toggle_menu_with_items(opts)
+-	if Menu:is_open('menu') then
++	if opts and opts.submenu and mp.get_property_bool('user-data/uosc_bridge/has-context', false) then
++		mp.commandv('script-message-to', 'uosc_bridge', 'menu',
++			opts and opts.submenu or '', opts and opts.mouse_nav and 'yes' or 'no')
++	elseif Menu:is_open('menu') then
+ 		Menu:close()
+ 	else
+ 		open_command_menu({type = 'menu', items = get_menu_items(), search_submenus = true}, opts)
+@@ -252,6 +258,7 @@ function create_select_tracklist_type_menu_opener(opts)
+ 				local track_selected = track.selected and track.id == track_prop_index
+ 				local snd_selected = snd and track.id == snd_prop_index
+ 				local function h(value)
++					if not value then return end
+ 					value = trim(value)
+ 					if #value > 0 then hint_values[#hint_values + 1] = value end
+ 				end
+@@ -260,18 +267,19 @@ function create_select_tracklist_type_menu_opener(opts)
+ 				if track['demux-h'] then
+ 					h(track['demux-w'] and (track['demux-w'] .. 'x' .. track['demux-h']) or (track['demux-h'] .. 'p'))
+ 				end
+-				if track['demux-fps'] then h(string.format('%.5gfps', track['demux-fps'])) end
++				if track['demux-fps'] then h(string.format('%.5g fps', track['demux-fps'])) end
+ 				h(track.codec)
+ 				if track['audio-channels'] then
+ 					h(track['audio-channels'] == 1
+ 						and t('%s channel', track['audio-channels'])
+ 						or t('%s channels', track['audio-channels']))
+ 				end
+-				if track['demux-samplerate'] then h(string.format('%.3gkHz', track['demux-samplerate'] / 1000)) end
++				if track['demux-samplerate'] then h(string.format('%.3g kHz', track['demux-samplerate'] / 1000)) end
++				if track['demux-bitrate'] then h(string.format('%.0f kbps', track['demux-bitrate'] / 1000)) end
+ 				if track.forced then h(t('forced')) end
+ 				if track.default then h(t('default')) end
+ 				if track.external then
+-					local extension = track.title:match('%.([^%.]+)$')
++					local extension = track.title and track.title:match('%.([^%.]+)$')
+ 					if track.title and escaped_filename and extension then
+ 						track.title = trim(track.title:gsub(escaped_filename .. '%.?', ''):gsub('%.?([^%.]+)$', ''))
+ 						if track.title == '' or track.lang and track.title:lower() == track.lang:lower() then
+@@ -594,7 +602,7 @@ do
+ 			-- File doesn't exist
+ 			if not input_conf_meta or not input_conf_meta.is_file then
+ 				menu_items = create_default_menu_items()
+-				return menu_items, all_user_bindings
++				return all_user_bindings
+ 			end
+ 
+ 			input_conf_iterator = io.lines(input_conf_path)
+@@ -607,7 +615,7 @@ do
+ 			if comment and #comment > 0 then comment = comment:sub(2) end
+ 			if command then command = trim(command) end
+ 
+-			local is_menu_item = comment and is_uosc_menu_comment(comment)
++			local is_menu_item = comment and itable_find(split(comment, '#'), is_uosc_menu_comment) ~= nil
+ 
+ 			if key
+ 				-- Filter out stuff like `#F2`, which is clearly intended to be disabled
+@@ -646,14 +654,14 @@ do
+ 			end
+ 
+ 			if title ~= '' then
+-				local is_dummy = key:sub(1, 1) == '#'
++				local is_dummy = key == '#' or key == '_'
+ 				local submenu_id = ''
+ 				local target_menu = main_menu
+ 				local title_parts = split(title or '', ' *> *')
+ 
+ 				for index, title_part in ipairs(#title_parts > 0 and title_parts or {''}) do
+ 					if index < #title_parts then
+-						submenu_id = submenu_id .. title_part
++						submenu_id = submenu_id .. ' > ' .. title_part
+ 
+ 						if not by_id[submenu_id] then
+ 							local items = {}
+@@ -664,13 +672,13 @@ do
+ 						target_menu = by_id[submenu_id]
+ 					else
+ 						-- If command is already in menu, just append the key to it
+-						if key ~= '#' and command ~= '' and target_menu.items_by_command[command] then
++						if not is_dummy and command ~= '' and target_menu.items_by_command[command] then
+ 							local hint = target_menu.items_by_command[command].hint
+ 							local key_human = keybind_to_human(key)
+ 							target_menu.items_by_command[command].hint = hint and hint .. ', ' .. key_human or key_human
+ 						else
+ 							-- Separator
+-							if title_part:sub(1, 3) == '---' then
++							if title_part == '-' or title_part:sub(1, 3) == '---' then
+ 								local last_item = target_menu.items[#target_menu.items]
+ 								if last_item then last_item.separator = true end
+ 							elseif command ~= 'ignore' then
+@@ -779,7 +787,7 @@ function open_stream_quality_menu()
+ 	end)
+ end
+ 
+-function open_open_file_menu()
++function open_open_file_menu(directory, active_file)
+ 	if Menu:is_open('open-file') then
+ 		Menu:close()
+ 		return
+@@ -787,22 +795,21 @@ function open_open_file_menu()
+ 
+ 	---@type Menu | nil
+ 	local menu
+-	local directory
+-	local active_file
+ 
+-	if state.path == nil or is_protocol(state.path) then
+-		directory = options.default_directory
+-		active_file = nil
+-	else
+-		local serialized = serialize_path(state.path)
+-		if serialized then
+-			directory = serialized.dirname
+-			active_file = serialized.path
++	if not directory or directory == '' then
++		if state.path == nil or is_protocol(state.path) then
++			directory = options.default_directory
++		else
++			local serialized = serialize_path(state.path)
++			if serialized then
++				directory = serialized.dirname
++				active_file = serialized.path
++			end
+ 		end
+ 	end
+ 
+ 	if not directory then
+-		msg.error('Couldn\'t serialize path "' .. state.path .. '".')
++		msg.error('Couldn\'t serialize path "' .. tostring(state.path) .. '".')
+ 		return
+ 	end
+ 
+diff --git a/scripts/uosc/lib/utils.lua b/scripts/uosc/lib/utils.lua
+index 58bdace..e8bc471 100644
+--- a/scripts/uosc/lib/utils.lua
++++ b/scripts/uosc/lib/utils.lua
+@@ -512,9 +512,10 @@ function get_adjacent_files(file_path, opts)
+ 		msg.error(error)
+ 		return
+ 	end
+-	sort_strings(files)
+ 	local current_file_index
+ 	local paths = {}
++	if not itable_index_of(files, current_meta.basename) then files[#files + 1] = current_meta.basename end
++	sort_strings(files)
+ 	for _, file in ipairs(files) do
+ 		local is_current_file = current_meta.basename == file
+ 		if is_current_file or not opts.types or has_any_extension(file, opts.types) then
+@@ -626,6 +627,7 @@ end
+ -- `status:number(<0=error), stdout, stderr, error_string, killed_by_us:boolean`
+ ---@param path string
+ function delete_file(path)
++	local args
+ 	if state.platform == 'windows' then
+ 		if options.use_trash then
+ 			local ps_code = [[
+@@ -724,14 +726,19 @@ function serialize_chapter_ranges(normalized_chapters)
+ 	-- Clone chapters
+ 	local chapters = {}
+ 	for i, normalized in ipairs(normalized_chapters) do chapters[i] = table_assign({}, normalized) end
++	local function next_real_chapter(index)
++		for i = index + 1, #chapters do
++			if not chapters[i].is_bookmark then return chapters[i] end
++		end
++	end
+ 
+ 	for i, chapter in ipairs(chapters) do
+ 		-- Simple ranges
+ 		for _, meta in ipairs(simple_ranges) do
+-			if config.chapter_ranges[meta.name] then
++			if not chapter.is_bookmark and config.chapter_ranges[meta.name] then
+ 				local match = itable_find(meta.patterns, function(p) return chapter.lowercase_title:find(p) end)
+ 				if match then
+-					local next_chapter = chapters[i + 1]
++					local next_chapter = next_real_chapter(i)
+ 					if next_chapter or not meta.requires_next_chapter then
+ 						ranges[#ranges + 1] = table_assign({
+ 							start = chapter.time,
+@@ -743,12 +750,12 @@ function serialize_chapter_ranges(normalized_chapters)
+ 		end
+ 
+ 		-- Sponsor blocks
+-		if config.chapter_ranges.ads then
++		if not chapter.is_bookmark and config.chapter_ranges.ads then
+ 			local id = chapter.lowercase_title:match('segment start *%(([%w]%w-)%)')
+ 			if id then -- ad range from sponsorblock
+ 				for j = i + 1, #chapters, 1 do
+ 					local end_chapter = chapters[j]
+-					local end_match = end_chapter.lowercase_title:match('segment end *%(' .. id .. '%)')
++					local end_match = not end_chapter.is_bookmark and end_chapter.lowercase_title:match('segment end *%(' .. id .. '%)')
+ 					if end_match then
+ 						local range = table_assign({
+ 							start_chapter = chapter,
+@@ -763,7 +770,7 @@ function serialize_chapter_ranges(normalized_chapters)
+ 				end -- single chapter for ad
+ 			elseif not chapter.is_end_only and
+ 				(chapter.lowercase_title:find('%[sponsorblock%]:') or chapter.lowercase_title:find('^sponsors?')) then
+-				local next_chapter = chapters[i + 1]
++				local next_chapter = next_real_chapter(i)
+ 				ranges[#ranges + 1] = table_assign({
+ 					start = chapter.time,
+ 					['end'] = next_chapter and next_chapter.time or math.huge,
+@@ -813,6 +820,7 @@ function serialize_chapters(chapters)
+ 	local opts = {size = 1, bold = true}
+ 	for index, chapter in ipairs(chapters) do
+ 		chapter.index = index
++		chapter.is_bookmark = chapter.title:sub(1, #('[书签]')) == '[书签]'
+ 		chapter.title_wrapped, chapter.title_lines = wrap_text(chapter.title, opts, 25)
+ 		chapter.title_wrapped_width = text_width(chapter.title_wrapped, opts)
+ 		chapter.title_wrapped = ass_escape(chapter.title_wrapped)
+diff --git a/b/scripts/uosc/locales/zh-hans.json b/scripts/uosc/locales/zh-hans.json
+new file mode 100644
+index 0000000..3b667c1
+--- /dev/null
++++ b/scripts/uosc/locales/zh-hans.json
+@@ -0,0 +1,48 @@
++{
++	"menu_open_file": "打开文件",
++	"menu_open_url": "打开 URL",
++	"menu_audio_tracks": "音频轨道",
++	"menu_subtitle_tracks": "字幕轨道",
++	"menu_video_tracks": "视频轨道",
++	"menu_chapters": "章节",
++	"menu_editions": "版本",
++	"menu_playlist": "播放列表",
++	"menu_chapters_shortcuts": "章节快捷键",
++	"menu_profiles": "配置预设",
++	"menu_utils": "工具",
++	"menu_quit": "退出",
++	"menu_quit_watch_later": "退出并保存进度",
++	"menu_bindings": "按键绑定",
++	"menu_copy_time": "复制当前时间",
++	"menu_copy_filename": "复制文件名",
++	"menu_copy_filepath": "复制文件路径",
++	"menu_copy_path": "复制路径",
++	"menu_show_in_directory": "在文件夹中显示",
++	"menu_stream_quality": "串流质量",
++	"menu_open_config_directory": "打开配置目录",
++	"menu_reload_config": "重载配置",
++	"menu_command_palette": "命令面板",
++	"menu_stats": "统计信息",
++	"menu_console": "控制台",
++	"menu_input_log": "输入日志",
++	"menu_key_bindings": "快捷键查询",
++	"top_bar_title_placeholder": "无标题",
++	"message_config_reloaded": "配置已重载",
++	"message_copied_to_clipboard": "已复制到剪贴板",
++	"message_no_subtitles": "无字幕",
++	"message_no_audio": "无音频",
++	"message_no_video": "无视频",
++	"message_no_playlist": "无播放列表",
++	"message_no_chapters": "无章节",
++	"button_on": "开",
++	"button_off": "关",
++	"button_yes": "是",
++	"button_no": "否",
++	"label_ontop": "置顶",
++	"label_pause": "暂停",
++	"label_play": "播放",
++	"label_fullscreen": "全屏",
++	"label_mute": "静音",
++	"label_loop": "循环",
++	"label_shuffle": "随机播放"
++}
+\ No newline at end of file
+diff --git a/scripts/uosc/main.lua b/scripts/uosc/main.lua
+index 2797f64..7f86337 100644
+--- a/scripts/uosc/main.lua
++++ b/scripts/uosc/main.lua
+@@ -348,7 +348,7 @@ function create_default_menu_items()
+ 				{title = t('Key bindings'), value = 'script-binding uosc/keybinds'},
+ 				{title = t('Show in directory'), value = 'script-binding uosc/show-in-directory'},
+ 				{title = t('Open config folder'), value = 'script-binding uosc/open-config-directory'},
+-				{title = t('Update uosc'), value = 'script-binding uosc/update'},
++				{title = t('Check for uosc updates'), value = 'script-binding uosc/update'},
+ 			},
+ 		},
+ 		{title = t('Quit'), value = 'quit'},
+@@ -696,7 +696,7 @@ mp.observe_property('track-list', 'native', function(name, value)
+ 	Elements:trigger('dispositions')
+ end)
+ mp.observe_property('editions', 'number', function(_, editions)
+-	if editions then set_state('has_many_edition', editions > 1) end
++	set_state('has_many_edition', editions ~= nil and editions > 1)
+ 	Elements:trigger('dispositions')
+ end)
+ mp.observe_property('chapter-list', 'native', function(_, chapters)
+@@ -956,7 +956,7 @@ bind_command('show-in-directory', function()
+ 	end
+ end)
+ bind_command('stream-quality', open_stream_quality_menu)
+-bind_command('open-file', open_open_file_menu)
++bind_command('open-file', function() open_open_file_menu() end)
+ bind_command('shuffle', function()
+ 	set_state('shuffle', not state.shuffle)
+ 	mp.osd_message(state.shuffle and t('Shuffle ON') or t('Shuffle OFF'))
+@@ -1083,6 +1083,11 @@ end)
+ 
+ --[[ MESSAGE HANDLERS ]]
+ 
++mp.register_script_message('open-file-menu', open_open_file_menu)
++mp.register_script_message('refresh-default-menu', function()
++	local menu = Menu:is_open('menu')
++	if menu then menu:update_items(get_menu_items()) end
++end)
+ mp.register_script_message('show-submenu', function(id) toggle_menu_with_items({submenu = id}) end)
+ mp.register_script_message('show-submenu-blurred', function(id)
+ 	toggle_menu_with_items({submenu = id, mouse_nav = true})
+@@ -1092,7 +1097,7 @@ mp.register_script_message('open-menu', function(json, submenu_id)
+ 	if type(data) ~= 'table' or type(data.items) ~= 'table' then
+ 		msg.error('open-menu: received json didn\'t produce a table with menu configuration')
+ 	else
+-		open_command_menu(data, {submenu = submenu_id, on_close = data.on_close})
++		open_command_menu(data, {submenu = submenu_id, on_close = data.on_close, mouse_nav = data.mouse_nav})
+ 	end
+ end)
+ mp.register_script_message('update-menu', function(json)

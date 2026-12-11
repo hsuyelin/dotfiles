@@ -1,0 +1,1031 @@
+{
+  "schema": 1,
+  "components": {
+    "uosc": {
+      "repo": "tomasklaen/uosc",
+      "ref": "5.13.0",
+      "revision": "d124c2c930d69446448022851373e00ae592390d",
+      "archives": [
+        {
+          "kind": "release",
+          "asset": "uosc.zip",
+          "url": "https://github.com/tomasklaen/uosc/releases/download/5.13.0/uosc.zip",
+          "sha256": "4be9da3289285300fa374496c3f1bfd7bb20ac08e890d25bd5a06b28eebe4882",
+          "format": "zip",
+          "strip_components": 0,
+          "mappings": [
+            {
+              "source": "scripts/uosc",
+              "destination": "scripts/uosc"
+            },
+            {
+              "source": "fonts/uosc_icons.otf",
+              "destination": "fonts/uosc_icons.otf"
+            },
+            {
+              "source": "fonts/uosc_textures.ttf",
+              "destination": "fonts/uosc_textures.ttf"
+            }
+          ]
+        },
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/tomasklaen/uosc/tar.gz/d124c2c930d69446448022851373e00ae592390d",
+          "sha256": "c0df0c04cae467b6b20256a7c6a52dcbefc55f1ebd3b9794e907ca2481603bc6",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "LICENSE.LGPL",
+              "destination": "licenses/uosc.LGPL"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/uosc/0001-local-interface-layout-bookmarks.patch",
+          "sha256": "da955c1ab4b8cf25db657797767dc4bf5b0de55292f88b5f08d431dcc237cf5b"
+        }
+      ],
+      "installed": {
+        "scripts/uosc": {
+          "bin/ziggy-darwin": {
+            "sha256": "ab24a4a0ac040b9842cd29603309f9a6e172e0bf5f8824817cce2be95c61f965",
+            "executable": true
+          },
+          "bin/ziggy-linux": {
+            "sha256": "73895907d964efb6a1a2d5e76814833b0e310627ab4b791aaeeaea4b9163109f",
+            "executable": false
+          },
+          "bin/ziggy-windows.exe": {
+            "sha256": "ab76a5a059ef0aef0f54dc317e31eae25cc5b7e3840f81cbf98b1ab07a96f636",
+            "executable": false
+          },
+          "char-conv/zh.json": {
+            "sha256": "1e250ec50866529b57d273fa90bd8fc56f22b4371d5ea641ce3bebc832dd9889",
+            "executable": false
+          },
+          "elements/BufferingIndicator.lua": {
+            "sha256": "f7ceb7c88916e49ee5aef2a8c45d53ee5a6f9931b7977898ecf96ebfa543c1c4",
+            "executable": false
+          },
+          "elements/Button.lua": {
+            "sha256": "54468e629addfdb58165c3d0beac1216b4c73237fa3260abcc1c91d08efb370b",
+            "executable": false
+          },
+          "elements/Controls.lua": {
+            "sha256": "bc4ef5311a4910d1a4eaf8671dd1b6b4ad4d7969590002d5b2b6c67b6cc53ecd",
+            "executable": false
+          },
+          "elements/Curtain.lua": {
+            "sha256": "7f965119a6fc70d8cce70cf025db764a5d83433321da79a7734c691afdbb1e32",
+            "executable": false
+          },
+          "elements/CycleButton.lua": {
+            "sha256": "e49e20110bf84d852ce4d85f26e36a24330ef9a54f28f0886cc658352e09aa75",
+            "executable": false
+          },
+          "elements/Element.lua": {
+            "sha256": "381141cd760a42769c0abdf7cfdf7ef26930249e133fa9800e7c8623f55bc016",
+            "executable": false
+          },
+          "elements/Elements.lua": {
+            "sha256": "f44e57ea4c4c60f82f3775df9337064fdbcb7cb4bc157b47a5c07a12ee8a62c7",
+            "executable": false
+          },
+          "elements/ManagedButton.lua": {
+            "sha256": "ea63c7fd0e4eb4086e71a3551077897a7374ddd99f8227586b60e95d8b05c562",
+            "executable": false
+          },
+          "elements/Menu.lua": {
+            "sha256": "26416cf932d2c6e6cc159ea0a456a0fcfbbd632df0bab54618b63ee2c0cd978c",
+            "executable": false
+          },
+          "elements/PauseIndicator.lua": {
+            "sha256": "f2fe8f6bf894c60686e021a5faa0eebf1da940ab61dbbac109f173865a6c8664",
+            "executable": false
+          },
+          "elements/Speed.lua": {
+            "sha256": "fee532d01e108cb4d74fbfdedaf91ea2fff81af3b4f3f4e3543fd8aaefa92326",
+            "executable": false
+          },
+          "elements/Timeline.lua": {
+            "sha256": "6b72d158bb1e3eea4cf20870c133a73dea9b3a987e26a858b6ad822534650907",
+            "executable": false
+          },
+          "elements/TopBar.lua": {
+            "sha256": "ac996bd16d934006039b743b047db744abadb2ecc97bc4181a722b699a7157f3",
+            "executable": false
+          },
+          "elements/Updater.lua": {
+            "sha256": "41ecb02fb396d9a05f16db16b3970986bd21b31d4d5e32db9ed072338d9bc065",
+            "executable": false
+          },
+          "elements/Volume.lua": {
+            "sha256": "fa16d0cd19df402ef631931d49787ccc7fdf06adf3e86913deb5bafcd3266c7a",
+            "executable": false
+          },
+          "elements/WindowBorder.lua": {
+            "sha256": "c8a6a64c321732913bc8ad838a202bdca037cfab3db4dcd636cb63098dc806cb",
+            "executable": false
+          },
+          "intl/de.json": {
+            "sha256": "606d296d7d0dd010cb732722a0c9e28abc9c0d09d962e959212c29bfdf2a125e",
+            "executable": false
+          },
+          "intl/es.json": {
+            "sha256": "cc38c03c9b954c8711b23eddfedb83ba6c9653a133c3ad7e432cfecdd089a999",
+            "executable": false
+          },
+          "intl/fr.json": {
+            "sha256": "a8ec21232c1fbb5c3de5a90f1f92ec1e4258ea9827f9eff87989f20471552c3b",
+            "executable": false
+          },
+          "intl/it.json": {
+            "sha256": "58bf14006cb8a61730ee7faabad4a7c4ea99681efd4268ffb02a26354076839f",
+            "executable": false
+          },
+          "intl/pl.json": {
+            "sha256": "c3733a695296104618683f4b705b1e03493d1cd96ba5fe98c339020b3cd95cdd",
+            "executable": false
+          },
+          "intl/pt.json": {
+            "sha256": "ad8539c3d8ae368a93e2cd0402ad92480aa3ea57db6430ee1bd6c34876005a1f",
+            "executable": false
+          },
+          "intl/ro.json": {
+            "sha256": "22c90c139b53e0b417a62987baa4e46b010195df8e85bd076861b7044dd3ab1e",
+            "executable": false
+          },
+          "intl/ru.json": {
+            "sha256": "ac86fd3ae167e79cc51aec8bd12f04dc9491613fecdba6820f3388db6671b9a6",
+            "executable": false
+          },
+          "intl/tr.json": {
+            "sha256": "1081a7e970764e0ff438c3d8c2164543732cc10f6feb8e11fa670b741d3d896e",
+            "executable": false
+          },
+          "intl/uk.json": {
+            "sha256": "e57d8cbc32b5b8e92b50cde0b2eb06cb405f87a138ebd88b5cb962d84be8e4a8",
+            "executable": false
+          },
+          "intl/zh-HK.json": {
+            "sha256": "889667e15b379bed7015fdc6bb6ac5295fba2bbb810f9392582da296d5444e5c",
+            "executable": false
+          },
+          "intl/zh-hans.json": {
+            "sha256": "f8779c1a3260c9578ae6d15a9baafa5b359af17fc976a484185976e5813e1681",
+            "executable": false
+          },
+          "lib/ass.lua": {
+            "sha256": "e0eab05a8924cb184867c965aefdcabd5b11989335dd1d24aa9d4a44e2346694",
+            "executable": false
+          },
+          "lib/buttons.lua": {
+            "sha256": "f79302eda925010a8ccbfa7e960e0fc7760114b920d641897474ed91ea318f73",
+            "executable": false
+          },
+          "lib/char_conv.lua": {
+            "sha256": "57dca5a0498d254826d8c18a1fc800b3556a6f49318e7ad0fbefc51b7167660f",
+            "executable": false
+          },
+          "lib/cursor.lua": {
+            "sha256": "cc27a5f31cc7d8a2cff73904f529bf912135c00ffd22fb07ec198daea85718f2",
+            "executable": false
+          },
+          "lib/fzy.lua": {
+            "sha256": "5b1b53aaf56c8b51bd3507f6f6b76c042b92ceb55eaac8533277754158426711",
+            "executable": false
+          },
+          "lib/intl.lua": {
+            "sha256": "234df27c1e6a27089b04e156c3146669bbe4fcb3960169692b222c9e4867110d",
+            "executable": false
+          },
+          "lib/menus.lua": {
+            "sha256": "57ed0584e930aa6b056c829f7200afbc7bdfdae568c52672f0a7d390f8ecb45b",
+            "executable": false
+          },
+          "lib/std.lua": {
+            "sha256": "fdaedd93bdb9b716dbd99ec1c8cff08b3d316c9fdc793718e2b4ee7a504799f5",
+            "executable": false
+          },
+          "lib/text.lua": {
+            "sha256": "f4e040412b2e3c2d276d8098aa1eea01e020e916123336470dd2480a5968eb07",
+            "executable": false
+          },
+          "lib/utils.lua": {
+            "sha256": "60e0f7ac70a771b69689865c7c49d1fff1e85d88f216db7edb49ef3613b0bd8b",
+            "executable": false
+          },
+          "locales/zh-hans.json": {
+            "sha256": "ceb3bbee062f7795b52269bfb44f9155124de5d7f366a1f345f41f74f5a621cf",
+            "executable": false
+          },
+          "main.lua": {
+            "sha256": "06251d9bf110ae4e9da5c9c91c2f6b4243a8cfc181efcfc81c664852f05cabe7",
+            "executable": false
+          }
+        },
+        "fonts/uosc_icons.otf": {
+          ".": {
+            "sha256": "a853f50913597e67f76facd269ff230c2f3038f9acadec04dd653080785dee25",
+            "executable": false
+          }
+        },
+        "fonts/uosc_textures.ttf": {
+          ".": {
+            "sha256": "ccc0660f284dfceb5ab31eb363ccb2355df30fcdf628e781ee374b7d4172ada5",
+            "executable": false
+          }
+        },
+        "licenses/uosc.LGPL": {
+          ".": {
+            "sha256": "dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551",
+            "executable": false
+          }
+        }
+      }
+    },
+    "uosc_danmaku": {
+      "repo": "Tony15246/uosc_danmaku",
+      "ref": "74ade6cbed91bd58aee219010ded9d96598262cf",
+      "revision": "74ade6cbed91bd58aee219010ded9d96598262cf",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/Tony15246/uosc_danmaku/tar.gz/74ade6cbed91bd58aee219010ded9d96598262cf",
+          "sha256": "82cd733984c7f1e7a80607cc0c66bb196b93d12997ce2566cef4cdee3bfb843b",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": ".",
+              "destination": "scripts/uosc_danmaku"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/uosc_danmaku/0001-preserve-local-features.patch",
+          "sha256": "e2fbfb201942a369b83d658fa61ab58bfaa11e011820f862dabe20a6bbb7e5c0"
+        },
+        {
+          "path": "patches/uosc_danmaku/0002-check-updates-without-overwriting.patch",
+          "sha256": "39fd4b4ddb7e5c6db082ceae325597067705cae329a55c61df4e82691f2b2e56"
+        }
+      ],
+      "installed": {
+        "scripts/uosc_danmaku": {
+          ".gitattributes": {
+            "sha256": "d60f352d0db1404c70afb4bb8b2ca3fd1c610572aa40720e8a0b7baa7885418c",
+            "executable": false
+          },
+          ".github/ISSUE_TEMPLATE/bug-反馈.md": {
+            "sha256": "a505a3666f4642d0fa7a18b1b0a24f1a78ecd86a60e866044503543d273f3335",
+            "executable": false
+          },
+          ".gitignore": {
+            "sha256": "5f088731dface80dd756565d63b00c98091785582aeadd5339220f817833e16e",
+            "executable": false
+          },
+          "LICENSE": {
+            "sha256": "717bc0a3d9f24e80be5fe3771866ca97ed080d0151f82401f6d152b4dfbec452",
+            "executable": false
+          },
+          "README.md": {
+            "sha256": "e0f22c1ec087e50a54724b1358130162841e60457f72d55c77ce1e28168989c1",
+            "executable": false
+          },
+          "apis/dandanplay.lua": {
+            "sha256": "7cadbf9ef811a5c6ff3d92ca24a828980eb3116416c41c04350da94ea2749fbf",
+            "executable": false
+          },
+          "apis/extra.lua": {
+            "sha256": "76f0cc815d7b3558f586b352f5452ba58a9a1f32bd268932bfd0a15ba4a5084e",
+            "executable": false
+          },
+          "dicts/s2t_chars.lua": {
+            "sha256": "318c29eae825dad40b05435931b63ca95a463a320afcf91e76f2692d290c3c91",
+            "executable": false
+          },
+          "dicts/t2s_chars.lua": {
+            "sha256": "84dc35fb62e6480d6cceb2478284331517a11c5b211c0c5f7c3eb34bede5285c",
+            "executable": false
+          },
+          "main.lua": {
+            "sha256": "14d70c4ef71b871bc22fce8203efac757384026174d49dbe65906d97055f6934",
+            "executable": false
+          },
+          "modules/aes.lua": {
+            "sha256": "7adc2fdfcb8ee66f438d716065570c1402b19c039576ec939ffcde7284302d8a",
+            "executable": false
+          },
+          "modules/base64.lua": {
+            "sha256": "4a8035153f69e7326dd09204557036b271eb3ed390883e62ac1b6853643526d8",
+            "executable": false
+          },
+          "modules/blacklist.lua": {
+            "sha256": "5fd635a3cbb57b9a7d4f871ad9489dc614968d269d11d6a02c14b23cd45ec679",
+            "executable": false
+          },
+          "modules/guess.lua": {
+            "sha256": "414896d780ddec27d6ee2df6939749eb495471bc7393e8828adc43f301feff3f",
+            "executable": false
+          },
+          "modules/hash.lua": {
+            "sha256": "ce45716518d5588afd9b0a1c71c2f9ce405b415fc85603c47e9ad4d813a6c7f6",
+            "executable": false
+          },
+          "modules/inflate.lua": {
+            "sha256": "a386b208fbc46172e7f3127614ce50e710ed2c71da824b86b661bab89e015682",
+            "executable": false
+          },
+          "modules/md5.lua": {
+            "sha256": "1fc84027d59550f82233bac765f203a2cf2b5691eb6437c514a57f4850891ddc",
+            "executable": false
+          },
+          "modules/menu.lua": {
+            "sha256": "936128d81039732463bb26a95e4a553ceff862313520e8879b9b4da9b9daef8b",
+            "executable": false
+          },
+          "modules/options.lua": {
+            "sha256": "1dbee97b65db6a40bdce0b21e9512a13f8931f04c8f3e1fdcf0bcdd233bae19c",
+            "executable": false
+          },
+          "modules/parse.lua": {
+            "sha256": "7edf30ef630003e399800f2f022844ca4e420d2100de1d39b37497d2f58d53e6",
+            "executable": false
+          },
+          "modules/render.lua": {
+            "sha256": "97508a209b6021ff28998c10ecee2fc5ceb3f513e475f5260fda11098b1e6d27",
+            "executable": false
+          },
+          "modules/update.lua": {
+            "sha256": "3cb36f6e1e6d108c1f4f71da7587001724e7beede698e1cf576ca97f6674e499",
+            "executable": false
+          },
+          "modules/utils.lua": {
+            "sha256": "8c0c805b2f2da433e45466d1d0a41a066222588b8da3a34949f78ecc98b97177",
+            "executable": false
+          },
+          "sites/bahamut.lua": {
+            "sha256": "67be98f7a014f933cef07c45d0b7cf3d5f9ea9d9f8d1b7c9ec64399105325a01",
+            "executable": false
+          },
+          "sites/bilibili.lua": {
+            "sha256": "ba2bf30dafebdb691e3b5c33f6e37f37541df4afe4cdd0f92a1b49dadce4f6aa",
+            "executable": false
+          },
+          "sites/iqiyi.lua": {
+            "sha256": "3109c4ee63596140b64a4ccca87753b17aaa1cc590a6435882f7fb44253edd15",
+            "executable": false
+          },
+          "sites/mgtv.lua": {
+            "sha256": "4bc3761792ad46bfc2ca71293911b24ae54b37526ca6f43e90504d91bd94178a",
+            "executable": false
+          },
+          "sites/tencentvideo.lua": {
+            "sha256": "d61e97bbc089f44e48cb97dd29670280ed4cd1bddb008eb686e764560eaa7595",
+            "executable": false
+          },
+          "sites/youku.lua": {
+            "sha256": "b09d04d28d3dcd9c7bfe1a7ff74c05d48c75c3be6ae5cc2b896fec61838a610f",
+            "executable": false
+          }
+        }
+      }
+    },
+    "visual_bookmark": {
+      "repo": "PiliPili-Squad/mpv-visual-bookmark",
+      "ref": "v0.2.1",
+      "revision": "ae9f64ad206f36a230e738425550b4d7a0772d0b",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/PiliPili-Squad/mpv-visual-bookmark/tar.gz/ae9f64ad206f36a230e738425550b4d7a0772d0b",
+          "sha256": "0617c6eff3b6a634a40c44b3bb19321b36c380140207a7a4fb13209049c48384",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "scripts/visual_bookmark",
+              "destination": "scripts/visual_bookmark"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/mpv-visual-bookmark.MIT"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/visual_bookmark/0001-preserve-local-safety.patch",
+          "sha256": "bef9f0f83940cc60349deadc2909a2fc50c9ea39dc56dda9479753a9109807e2"
+        }
+      ],
+      "installed": {
+        "scripts/visual_bookmark": {
+          "exporter.lua": {
+            "sha256": "ddd267f7d83b92a1ff3dcaab7050b5bb7a0d7ffd02f50df3f878b25ce1a5a94c",
+            "executable": false
+          },
+          "grid_ui.lua": {
+            "sha256": "aa5abcd7297c8f093d2a33763b65bf8e66b1fc47258c48b5c4f40a2295568c8d",
+            "executable": false
+          },
+          "log_store.lua": {
+            "sha256": "28e33f202d62919da9c6d292bf65051e29e545458323ebe5ba4235c3bc8a8fc7",
+            "executable": false
+          },
+          "main.lua": {
+            "sha256": "4950ad9407cfb1bd53b4c050e71871197dd636f58878a59840ab7a1e63dd4dfc",
+            "executable": false
+          },
+          "thumb_engine.lua": {
+            "sha256": "c12c12b56b9bddc3031873b6ea4493c31b2c5ff2621a8c82a5bc8acd2c9cfa7f",
+            "executable": false
+          }
+        },
+        "licenses/mpv-visual-bookmark.MIT": {
+          ".": {
+            "sha256": "9ba3fdfcf5ba0139594e025c4758947006298d8f61c53b41785aa183fb98b641",
+            "executable": false
+          }
+        }
+      }
+    },
+    "stream_cache": {
+      "repo": "PiliPili-Squad/mpv-stream-cache",
+      "ref": "v0.2.0",
+      "revision": "573f869d51d3a232401ef2d8c94d916685250991",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/PiliPili-Squad/mpv-stream-cache/tar.gz/573f869d51d3a232401ef2d8c94d916685250991",
+          "sha256": "e6123516b1c107e8c7b73efeaa6cd21958007e43652379cf0a54e2594ef7d3d6",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "scripts/thumbfast.lua",
+              "destination": "scripts/thumbfast.lua"
+            },
+            {
+              "source": "scripts/stream-cache-proxy.lua",
+              "destination": "scripts/stream-cache-proxy.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/mpv-stream-cache.MIT"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/stream_cache/0001-preserve-local-safety.patch",
+          "sha256": "0f43f0e51a52ad2e50d37a36ebf7b81c965b82d3ae9165d1f7831bf903c5a9c5"
+        }
+      ],
+      "installed": {
+        "scripts/thumbfast.lua": {
+          ".": {
+            "sha256": "323076b58d4277d61aa6e8e4cb29133d8b89a6e9e680f7d210cbc930faef41c2",
+            "executable": false
+          }
+        },
+        "scripts/stream-cache-proxy.lua": {
+          ".": {
+            "sha256": "604bed1c4bbe88c8208fa3c567cfa8b8f632d567011193515ac321296895a3ee",
+            "executable": false
+          }
+        },
+        "licenses/mpv-stream-cache.MIT": {
+          ".": {
+            "sha256": "33f15ed9e73f5463087b7ebc91744bfd94b709284852ecdf703e50092dfec9dd",
+            "executable": false
+          }
+        }
+      }
+    },
+    "sub_assrt": {
+      "repo": "dyphire/mpv-sub-assrt",
+      "ref": "master",
+      "revision": "2e4a924365ec9b89bc383c7efd4aad3f6218fd17",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/dyphire/mpv-sub-assrt/tar.gz/2e4a924365ec9b89bc383c7efd4aad3f6218fd17",
+          "sha256": "a5380e14737c4a50b80e795cabc74cde339cbb995b22e872530614036473a5c0",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "sub-assrt.lua",
+              "destination": "scripts/sub-assrt.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/mpv-sub-assrt.LICENSE"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/sub_assrt/0001-preserve-local-safety.patch",
+          "sha256": "ba5d65880f25d3ae451ca26e4c63492ae1135121e92b3097ac69252819534256"
+        }
+      ],
+      "installed": {
+        "scripts/sub-assrt.lua": {
+          ".": {
+            "sha256": "d091f7a0a6e7bb46baee27684201e0ec19c65d092a510d71632aa0fdae69e267",
+            "executable": false
+          }
+        },
+        "licenses/mpv-sub-assrt.LICENSE": {
+          ".": {
+            "sha256": "3707903b9bfa218bbede32e87877fc48ee0c63c8829f34cd4bf6ab1a53abe70a",
+            "executable": false
+          }
+        }
+      }
+    },
+    "autosubsync": {
+      "repo": "Ajatt-Tools/autosubsync-mpv",
+      "ref": "a6dc1bbf86d82d001b34c6b223d1f82ee3d7b2cc",
+      "revision": "a6dc1bbf86d82d001b34c6b223d1f82ee3d7b2cc",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/Ajatt-Tools/autosubsync-mpv/tar.gz/a6dc1bbf86d82d001b34c6b223d1f82ee3d7b2cc",
+          "sha256": "47c4f4a9b60e0cafa16c5fd1f359863b0c4a8d7b96039d04bab46123edd591d0",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "LICENSE",
+              "destination": "scripts/autosubsync/LICENSE"
+            },
+            {
+              "source": "README.md",
+              "destination": "scripts/autosubsync/README.md"
+            },
+            {
+              "source": "autosubsync.lua",
+              "destination": "scripts/autosubsync/autosubsync.lua"
+            },
+            {
+              "source": "main.lua",
+              "destination": "scripts/autosubsync/main.lua"
+            },
+            {
+              "source": "menu.lua",
+              "destination": "scripts/autosubsync/menu.lua"
+            },
+            {
+              "source": "subtitle.lua",
+              "destination": "scripts/autosubsync/subtitle.lua"
+            },
+            {
+              "source": "helpers.lua",
+              "destination": "scripts/autosubsync/helpers.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/autosubsync-mpv.LICENSE"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/autosubsync/0001-preserve-local-safety.patch",
+          "sha256": "296e3e1bc4005a96b0bd3bd809f3a1a54fe60c4689cf10b2b1a2e9139ebb088b"
+        }
+      ],
+      "installed": {
+        "scripts/autosubsync/LICENSE": {
+          ".": {
+            "sha256": "6715dbb5b7c17affeb4ec9da8ddf049ef076e2f550e124639d96a900cccb71a7",
+            "executable": false
+          }
+        },
+        "scripts/autosubsync/README.md": {
+          ".": {
+            "sha256": "b5ff1e3f4e5c2c24c72a1dbb5448330d72d761334155dea245b56d482b6eddd7",
+            "executable": false
+          }
+        },
+        "scripts/autosubsync/autosubsync.lua": {
+          ".": {
+            "sha256": "eda8a1822c59f555b39a6f6f87630fbbd05b0e6a2f549d47f028b0543f9c428d",
+            "executable": false
+          }
+        },
+        "scripts/autosubsync/main.lua": {
+          ".": {
+            "sha256": "5f0394d4728619b309e6c8496fe852dcf973eb04a51025f440a1182624e6f637",
+            "executable": false
+          }
+        },
+        "scripts/autosubsync/menu.lua": {
+          ".": {
+            "sha256": "e0ef18a54180cbe60b67e691ec3f7237ff6021df10c57179539fa7ddf512d06e",
+            "executable": false
+          }
+        },
+        "scripts/autosubsync/subtitle.lua": {
+          ".": {
+            "sha256": "755a36d756ecee56d36bd74c5836da4f7f66226942f73e85a0e787f0f95477f4",
+            "executable": false
+          }
+        },
+        "scripts/autosubsync/helpers.lua": {
+          ".": {
+            "sha256": "d9597e28d6bb8c03ad4ee1e40121c1e555f1fc07eb407e226f2e05a7283f3fe9",
+            "executable": false
+          }
+        },
+        "licenses/autosubsync-mpv.LICENSE": {
+          ".": {
+            "sha256": "d664f7fbbd5e99823b107fbe822f5e2ad128efaba512a95f31831fd668b16a0f",
+            "executable": false
+          }
+        }
+      }
+    },
+    "mpv_misc": {
+      "repo": "CogentRedTester/mpv-scripts",
+      "ref": "cdfbd28f86f269551ce893357fdd3962f7551d07",
+      "revision": "cdfbd28f86f269551ce893357fdd3962f7551d07",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/CogentRedTester/mpv-scripts/tar.gz/cdfbd28f86f269551ce893357fdd3962f7551d07",
+          "sha256": "d3fbece6ac6e9eacaa0c6ecc4f7e0748432a082d415cf3ac10e0f57dc6e7744b",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "cycle-commands.lua",
+              "destination": "scripts/cycle-commands.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/mpv_misc.LICENSE"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/mpv_misc/0001-preserve-local-integration.patch",
+          "sha256": "3f2efe3a6fa92151f511e2e5ae1f7a7f24fd905fe233105a7bf22a39084ff768"
+        }
+      ],
+      "installed": {
+        "scripts/cycle-commands.lua": {
+          ".": {
+            "sha256": "b20dab231acb79d56a78ebb072aa3dea60378137cf6cf04b8f9402f9eeaddfa4",
+            "executable": false
+          }
+        },
+        "licenses/mpv_misc.LICENSE": {
+          ".": {
+            "sha256": "3e91171207f5f70b6a97264b6fbf4519fc3be3d44932ca4d62a962b4f4336582",
+            "executable": false
+          }
+        }
+      }
+    },
+    "autoload": {
+      "repo": "mpv-player/mpv",
+      "ref": "afd386480c27e8556e9fdef503a9ca82ab754d4f",
+      "revision": "afd386480c27e8556e9fdef503a9ca82ab754d4f",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/mpv-player/mpv/tar.gz/afd386480c27e8556e9fdef503a9ca82ab754d4f",
+          "sha256": "9800478bc34bc075f986cbac1578ed494c28c26ef4608907f60469d3d33302ef",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "TOOLS/lua/autoload.lua",
+              "destination": "scripts/autoload.lua"
+            },
+            {
+              "source": "LICENSE.GPL",
+              "destination": "licenses/autoload.LICENSE.GPL"
+            },
+            {
+              "source": "LICENSE.LGPL",
+              "destination": "licenses/autoload.LICENSE.LGPL"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/autoload/0001-preserve-local-integration.patch",
+          "sha256": "4b44691e6ca1817b3c7d453c6f141f406cc3099ebb172ce6a46d03712e7cac3b"
+        }
+      ],
+      "installed": {
+        "scripts/autoload.lua": {
+          ".": {
+            "sha256": "293e7030799b648881304a4d369a72b4d14e5293caef9a74afc337eaf9ed2441",
+            "executable": false
+          }
+        },
+        "licenses/autoload.LICENSE.GPL": {
+          ".": {
+            "sha256": "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6",
+            "executable": false
+          }
+        },
+        "licenses/autoload.LICENSE.LGPL": {
+          ".": {
+            "sha256": "72b672113d642cbb8ef5dcc76938db801983c56e50b1400ab930f1a64d6dc8d9",
+            "executable": false
+          }
+        }
+      }
+    },
+    "history": {
+      "repo": "Eisa01/mpv-scripts",
+      "ref": "b9e63743a858766c9cc7a801d77313b0cecdb049",
+      "revision": "b9e63743a858766c9cc7a801d77313b0cecdb049",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/Eisa01/mpv-scripts/tar.gz/b9e63743a858766c9cc7a801d77313b0cecdb049",
+          "sha256": "558ee0db950f829da584d76f103fd512a865a3b3631e445c58cf1955be72a867",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "scripts/UndoRedo.lua",
+              "destination": "scripts/UndoRedo.lua"
+            },
+            {
+              "source": "scripts/SimpleHistory.lua",
+              "destination": "scripts/simplehistory.lua"
+            },
+            {
+              "source": "scripts/SmartCopyPaste_II.lua",
+              "destination": "scripts/smartcopypaste_II.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/history.LICENSE"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/history/0001-preserve-local-integration.patch",
+          "sha256": "21e61bef1f1f8da4111b2b3dd8f27cb44f7b3b00a8bed14c30876e0cbaefff70"
+        }
+      ],
+      "installed": {
+        "scripts/UndoRedo.lua": {
+          ".": {
+            "sha256": "128c2b02c66e1b325a5b1e8a85af093f3f7c84ee0cd5c4c003968f971d202ade",
+            "executable": false
+          }
+        },
+        "scripts/simplehistory.lua": {
+          ".": {
+            "sha256": "3d9c2749b4368677a076c39998819f2992d73fb02c73d002090e953b3f21e2c6",
+            "executable": false
+          }
+        },
+        "scripts/smartcopypaste_II.lua": {
+          ".": {
+            "sha256": "68e2ba4ceb216d2498f39b6d3d88ad236ec74372fb51fde7ac955efa5538fa05",
+            "executable": false
+          }
+        },
+        "licenses/history.LICENSE": {
+          ".": {
+            "sha256": "eff4ec16f71637311aa59a69874db9160369dd4e7677d41741640e49ee904b39",
+            "executable": false
+          }
+        }
+      }
+    },
+    "dyn_menu": {
+      "repo": "tsl0922/mpv-menu-plugin",
+      "ref": "ce1f5c812dfbd9fc4db2280ee97edd6814a6ae4c",
+      "revision": "ce1f5c812dfbd9fc4db2280ee97edd6814a6ae4c",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/tsl0922/mpv-menu-plugin/tar.gz/ce1f5c812dfbd9fc4db2280ee97edd6814a6ae4c",
+          "sha256": "35131ea289759c9a2dbde68e0e4fe47ea219cbdd93b99501552d66de58689149",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "src/lua/dyn_menu.lua",
+              "destination": "scripts/dyn_menu.lua"
+            },
+            {
+              "source": "LICENSE.txt",
+              "destination": "licenses/dyn_menu.LICENSE.txt"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/dyn_menu/0001-preserve-local-integration.patch",
+          "sha256": "40df5fb69b73f7e8153d4f7b03f494b01385ffc7d448b9795592369fc8453e62"
+        }
+      ],
+      "installed": {
+        "scripts/dyn_menu.lua": {
+          ".": {
+            "sha256": "5405b101eeb424bbb585a8eb33cc38e3c6988895ab07e392c54ab20f7146c727",
+            "executable": false
+          }
+        },
+        "licenses/dyn_menu.LICENSE.txt": {
+          ".": {
+            "sha256": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+            "executable": false
+          }
+        }
+      }
+    },
+    "evafast": {
+      "repo": "po5/evafast",
+      "ref": "f9ee7e41dedf0f65186900e0ccdd6ca6a8ced7ed",
+      "revision": "f9ee7e41dedf0f65186900e0ccdd6ca6a8ced7ed",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/po5/evafast/tar.gz/f9ee7e41dedf0f65186900e0ccdd6ca6a8ced7ed",
+          "sha256": "bb5c91d9936c7af086e748bf967a6249c5d7b9adbf3d512a5e6735db097d82d8",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "evafast.lua",
+              "destination": "scripts/evafast.lua"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/evafast/0001-preserve-local-integration.patch",
+          "sha256": "a501d7b1f964240dfa5e569222c68d0e74c994f193b5630f4c4fb73cefda897d"
+        }
+      ],
+      "installed": {
+        "scripts/evafast.lua": {
+          ".": {
+            "sha256": "b0736f62ef3b7e65a7263df03f7ae01323f7f8690d403a5076405774f4ceb70f",
+            "executable": false
+          }
+        }
+      }
+    },
+    "mpv_scripts": {
+      "repo": "dyphire/mpv-scripts",
+      "ref": "d2b3e932d5824fde032a3f1bcdac68906e44b37f",
+      "revision": "d2b3e932d5824fde032a3f1bcdac68906e44b37f",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/dyphire/mpv-scripts/tar.gz/d2b3e932d5824fde032a3f1bcdac68906e44b37f",
+          "sha256": "3271f7a62e543b2cf619298f40539862fd4e2c46e78806e88b0fc77a6692e5dc",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "auto-save-state.lua",
+              "destination": "scripts/auto-save-state.lua"
+            },
+            {
+              "source": "fix-avsync.lua",
+              "destination": "scripts/fix-avsync.lua"
+            },
+            {
+              "source": "open_dialog.lua",
+              "destination": "scripts/open_dialog.lua"
+            },
+            {
+              "source": "pip.lua",
+              "destination": "scripts/pip.lua"
+            },
+            {
+              "source": "sub_export.lua",
+              "destination": "scripts/sub_export.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/mpv_scripts.LICENSE"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/mpv_scripts/0001-preserve-local-integration.patch",
+          "sha256": "5b7c09cf650e8dc9f019572163f98ff84467c691503ea6e885d96e0936409eb4"
+        }
+      ],
+      "installed": {
+        "scripts/auto-save-state.lua": {
+          ".": {
+            "sha256": "6d0ee301569b3628cedbbf1bc71052c05a9f4988f72055b85cb76dd0b9091118",
+            "executable": false
+          }
+        },
+        "scripts/fix-avsync.lua": {
+          ".": {
+            "sha256": "6d077e065e6fe7095abb358095e1ec4059b99a00d3a855a06c777ac671317784",
+            "executable": false
+          }
+        },
+        "scripts/open_dialog.lua": {
+          ".": {
+            "sha256": "cc5ff50a7b0e633878e53061d20c2d0bab443474964c2ee5ef4f755dd90d50c5",
+            "executable": false
+          }
+        },
+        "scripts/pip.lua": {
+          ".": {
+            "sha256": "3a31de5985080945b6f984294e2a1899fbd1d2fdbecc5d781b315c12e1ed8f2e",
+            "executable": false
+          }
+        },
+        "scripts/sub_export.lua": {
+          ".": {
+            "sha256": "593250b6cb7277fa0ffe034bc10b50f873a5c803ebe2c241846487e83b061cf8",
+            "executable": false
+          }
+        },
+        "licenses/mpv_scripts.LICENSE": {
+          ".": {
+            "sha256": "45816175b2ce3eca0d41c3e2f44d301849a07b002bc4298b7c452ed3730a7e4c",
+            "executable": false
+          }
+        }
+      }
+    },
+    "fonts": {
+      "repo": "fbriere/mpv-scripts",
+      "ref": "29c25d1295c51e211a437d8556699c50307817bf",
+      "revision": "29c25d1295c51e211a437d8556699c50307817bf",
+      "archives": [
+        {
+          "kind": "source",
+          "url": "https://codeload.github.com/fbriere/mpv-scripts/tar.gz/29c25d1295c51e211a437d8556699c50307817bf",
+          "sha256": "dfe565c8e669f48eb182bc9fe3aa322c9fb8ac2eefd38fe1178634774db60874",
+          "format": "tar.gz",
+          "strip_components": 1,
+          "mappings": [
+            {
+              "source": "scripts/sub-fonts-dir-auto.lua",
+              "destination": "scripts/sub-fonts-dir-auto.lua"
+            },
+            {
+              "source": "LICENSE",
+              "destination": "licenses/fonts.LICENSE"
+            }
+          ]
+        }
+      ],
+      "patches": [
+        {
+          "path": "patches/fonts/0001-preserve-local-font-discovery.patch",
+          "sha256": "f899ec21581f961cf357477536e465f4b8e452f22b8e29e8b7e2d06e70cee2ab"
+        }
+      ],
+      "installed": {
+        "scripts/sub-fonts-dir-auto.lua": {
+          ".": {
+            "sha256": "a4f01024859ffede681f13c43ba4fe96f043cb39791baf491bec6dbe46eb17ea",
+            "executable": false
+          }
+        },
+        "licenses/fonts.LICENSE": {
+          ".": {
+            "sha256": "db296f2f7f35bca3a174efb0eb392b3b17bd94b341851429a3dff411b1c2fc73",
+            "executable": false
+          }
+        }
+      }
+    }
+  }
+}

@@ -112,6 +112,8 @@ local function make_handle_response(ctx)
             end
         end
 
+        ctx.render_final = do_final_update
+
         if err then
             ctx.failed_servers = (ctx.failed_servers or 0) + 1
             msg.debug(("search anime failed for %s: %s"):format(server, tostring(err)))
@@ -176,6 +178,15 @@ local function make_handle_response(ctx)
         if uosc_available then
             latest_menu_anime = update_menu_uosc(ctx.menu_type, ctx.menu_title, display_items, ctx.footnote, ctx.menu_cmd,
                 ctx.query, nil, { "script-message-to", mp.get_script_name(), "cancel-active-request", ctx.menu_type })
+        elseif not ctx.first_opened and input_loaded and (ctx.total_count or 0) > 0 then
+            ctx.first_opened = true
+            show_message("", 0)
+            input.terminate()
+            mp.add_timeout(0.1, function()
+                if ctx.rendered or request_cancelled then return end
+                latest_menu_anime = utils.format_json(display_items)
+                open_menu_select(display_items)
+            end)
         end
 
         ctx.remaining.n = math.max(0, ctx.remaining.n - 1)
@@ -283,8 +294,9 @@ function get_animes(query, filter_note)
         return
     end
 
-    local cancel_fn = parallel_requests(servers, build_args, handle_response, nil,
-        { concurrency = 5, per_request_timeout = 60 })
+    local cancel_fn = parallel_requests(servers, build_args, handle_response, function()
+        if ctx.render_final then ctx.render_final() end
+    end, { concurrency = 5, per_request_timeout = 60 })
     active_request_cancel = cancel_fn
     active_request_type = menu_type
 end

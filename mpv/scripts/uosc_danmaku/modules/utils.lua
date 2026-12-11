@@ -858,6 +858,10 @@ end
 -- Subprocesses and queued requests belong to the current playback session.
 local requests, batches = {}, {}
 
+function is_async_running()
+    return next(requests) ~= nil or next(batches) ~= nil
+end
+
 function cancel_danmaku_requests()
     for cancel in pairs(batches) do cancel() end
     for cancel in pairs(requests) do cancel() end

@@ -1,0 +1,1106 @@
+diff --git a/scripts/uosc_danmaku/apis/dandanplay.lua b/scripts/uosc_danmaku/apis/dandanplay.lua
+--- a/scripts/uosc_danmaku/apis/dandanplay.lua
++++ b/scripts/uosc_danmaku/apis/dandanplay.lua
+@@ -24,7 +24,12 @@
+ function set_episode_id(input, from_menu, api_server)
+     from_menu = from_menu or false
+     DANMAKU.source = "dandanplay"
+-    local selected_server = api_server
++    local selected_server = api_server or DANMAKU.api_server or get_api_server_list(options.api_server)[1]
++    local episode_id = tonumber(input)
++    if not selected_server or not episode_id then
++        show_message("弹幕服务器或剧集编号无效", 3)
++        return
++    end
+     for url, source in pairs(DANMAKU.sources) do
+         if source.from == "api_server" then
+             if not source.from_history then
+@@ -35,31 +40,21 @@
+         end
+     end
+ 
+-    if not api_server then
+-        if DANMAKU.api_server ~= nil then
+-            selected_server = DANMAKU.api_server
+-        else
+-            local servers = get_api_server_list(options.api_server)
+-            if servers and #servers > 0 then
+-                selected_server = servers[1]
+-            end
+-        end
+-    end
+-
+     DANMAKU.api_server = selected_server
+ 
+-    local episodeId = tonumber(input)
+-    write_history(episodeId, selected_server)
++    write_history(episode_id, selected_server)
+     set_danmaku_button()
+-    fetch_danmaku(episodeId, from_menu, selected_server)
++    fetch_danmaku(episode_id, from_menu, selected_server)
+ end
+ 
+ -- 回退使用额外的弹幕获取方式
+-function get_danmaku_fallback(query)
++function get_danmaku_fallback(query, from_menu, skip_site)
+     local function do_fallback()
+-        if options.fallback_server == "" then return end
+-        local url = options.fallback_server .. "/?ac=dm&url=" .. query
+-        msg.verbose("尝试获取弹幕：" .. url)
++        if options.fallback_server == "" then
++            if not from_menu then mp.commandv("script-message", "auto_load_fallback") end
++            return
++        end
++        local url = options.fallback_server .. "/?ac=dm&url=" .. url_encode(query)
+ 
+         local args = make_danmaku_request_args("GET", url)
+         if not args then return end
+@@ -75,9 +70,10 @@
+                 return
+             end
+ 
+-            if not data or not data["comments"] or data["count"] <= 1 then
++            if not data or not data["comments"] or #data["comments"] == 0 then
+                 msg.info("备用服务器无数据或返回格式不正确")
+                 show_message("备用服务器无数据或返回格式不正确", 3)
++                if not from_menu then mp.commandv("script-message", "auto_load_fallback") end
+                 return
+             end
+ 
+@@ -86,49 +82,35 @@
+         end)
+     end
+ 
+-    if query:find('bilibili.com') or query:find('bilivideo.c[nom]+') then
+-        load_danmaku_for_bilibili(query, function(success)
++    local loader = get_site_danmaku_loader(query)
++    if loader and not skip_site then
++        loader(query, function(success)
+             if not success then do_fallback() end
+         end)
+-        return
+-    end
+-
+-    if query:find('bahamut.akamaized.net') then
+-        load_danmaku_for_bahamut(query, function(success)
+-            if not success then do_fallback() end
+-        end)
+-        return
+-    end
+-
+-    if query:find('mgtv.com') then
+-        load_danmaku_for_mgtv(query, function(success)
+-            if not success then do_fallback() end
+-        end)
+-        return
+-    end
+-
+-    if query:find('iqiyi.com') then
+-        load_danmaku_for_iqiyi(query, function(success)
+-            if not success then do_fallback() end
+-        end)
+-        return
+-    end
+-
+-    if query:find('v.qq.com') then
+-        load_danmaku_for_tencent(query, function(success)
+-            if not success then do_fallback() end
+-        end)
+-        return
+-    end
+-
+-    if query:find('v.youku.com') then
+-        load_danmaku_for_youku(query, function(success)
+-            if not success then do_fallback() end
+-        end)
+-        return
+-    end
+-
+-    do_fallback()
++    else
++        do_fallback()
++    end
++
++end
++
++function get_site_danmaku_loader(path)
++    local host = path:lower():match('^%a[%w+.-]*://([^/:?#]+)') or ''
++    local function domain(name)
++        return host == name or host:sub(-#name - 1) == '.' .. name
++    end
++    if domain('bilibili.com') or domain('bilivideo.com') or domain('bilivideo.cn') or domain('b23.tv') then
++        return load_danmaku_for_bilibili
++    elseif domain('bahamut.akamaized.net') or domain('ani.gamer.com.tw') then
++        return load_danmaku_for_bahamut
++    elseif domain('mgtv.com') then
++        return load_danmaku_for_mgtv
++    elseif domain('iqiyi.com') then
++        return load_danmaku_for_iqiyi
++    elseif domain('v.qq.com') then
++        return load_danmaku_for_tencent
++    elseif domain('v.youku.com') then
++        return load_danmaku_for_youku
++    end
+ end
+ 
+ -- 返回弹幕请求参数
+@@ -235,12 +217,14 @@
+         if error then
+             show_message("HTTP 请求失败，打开控制台查看详情", 5)
+             msg.error(error)
++            mp.commandv("script-message", "auto_load_fallback")
+             return
+         end
+ 
+         local data = utils.parse_json(json)
+         if not data or not data.bangumi or not data.bangumi.episodes then
+             msg.info("无结果")
++            mp.commandv("script-message", "auto_load_fallback")
+             return
+         end
+ 
+@@ -250,9 +234,10 @@
+                 DANMAKU.anime = animeTitle
+                 DANMAKU.episode = episode.episodeTitle
+                 set_episode_id(episode.episodeId, nil, api_server)
+-                break
+-            end
+-        end
++                return
++            end
++        end
++        mp.commandv("script-message", "auto_load_fallback")
+     end)
+ end
+ 
+@@ -416,7 +401,6 @@
+ 
+     local function final_cb()
+         if not matched then
+-            mp.commandv("script-message", "auto_load_fallback")
+             callback("没有找到hash匹配的剧集")
+         end
+     end
+@@ -430,6 +414,7 @@
+         if error then
+             show_message("获取数据失败", 3)
+             msg.error("HTTP 请求失败：" .. error)
++            callback(nil)
+             return
+         end
+         local data = utils.parse_json(json)
+@@ -492,7 +477,7 @@
+ -- 处理获取到的数据
+ function handle_fetched_danmaku(data, url, from_menu)
+     if data and data["comments"] then
+-        if data["count"] == 0 then
++        if #data["comments"] == 0 then
+             if DANMAKU.sources[url] == nil then
+                 DANMAKU.sources[url] = {from = "api_server"}
+             end
+@@ -604,7 +589,7 @@
+     end
+     servers = filtered
+     if #servers == 0 then
+-        get_danmaku_fallback(query)
++        get_danmaku_fallback(query, from_menu)
+         return
+     end
+ 
+@@ -624,7 +609,7 @@
+         end
+         local data = utils.parse_json(out)
+         data = normalize_danmaku_response(data)
+-        if not data or not data["comments"] or data["count"] <= 1 then
++        if not data or not data["comments"] or #data["comments"] == 0 then
+             return
+         end
+         matched = true
+@@ -639,7 +624,7 @@
+         if not matched then
+             -- 所有服务器都未返回有效弹幕，回退到备用服务器
+             msg.info("所有服务器均无有效弹幕，尝试备用服务器")
+-            get_danmaku_fallback(query)
++            get_danmaku_fallback(query, from_menu)
+         end
+     end
+ 
+@@ -711,6 +696,10 @@
+         end
+ 
+         call_cmd_async(arg, function(error)
++            if error then
++                match_anime()
++                return
++            end
+             file_path = utils.join_path(DANMAKU_PATH, temp_file)
+ 
+             match_file(file_path, file_name, function(error)
+diff --git a/scripts/uosc_danmaku/main.lua b/scripts/uosc_danmaku/main.lua
+--- a/scripts/uosc_danmaku/main.lua
++++ b/scripts/uosc_danmaku/main.lua
+@@ -29,7 +29,7 @@
+ require("sites/tencentvideo")
+ require("sites/youku")
+ 
+-DANMAKU_PATH = os.getenv("TEMP") or "/tmp/"
++DANMAKU_PATH = os.getenv("TMPDIR") or os.getenv("TEMP") or "/tmp"
+ HISTORY_PATH = mp.command_native({"expand-path", options.history_path})
+ PID = utils.getpid()
+ DANMAKU = {sources = {}, count = 1}
+@@ -394,6 +394,7 @@
+ function add_source_to_history(add_url, add_source)
+     local history_json = read_file(HISTORY_PATH)
+     local path = mp.get_property("path")
++    if not path then return end
+ 
+     if is_protocol(path) then
+         path = remove_query(path)
+@@ -427,6 +428,7 @@
+ end
+ 
+ function read_danmaku_source_record(path)
++    if not path then return end
+     if is_protocol(path) then
+         path = remove_query(path)
+     end
+@@ -576,19 +578,19 @@
+ end
+ 
+ function load_danmaku_for_url(path)
+-    if path:find('bilibili.com') or path:find('bilivideo.c[nom]+') then
+-        load_danmaku_for_bilibili(path)
+-        return
+-    end
+-
+-    if path:find('bahamut.akamaized.net') then
+-        load_danmaku_for_bahamut(path)
++    local loader = get_site_danmaku_loader(path)
++    if loader then
++        loader(path, function(success)
++            if not success then get_danmaku_fallback(path, false, true) end
++        end)
++        addon_danmaku(nil, false)
+         return
+     end
+ 
+     local title, season_num, episod_num = parse_title()
+     local filename = url_decode(mp.get_property("media-title"))
+     local episod_number = nil
++    local dir
+     if title and episod_num then
+         if season_num then
+             dir = title .." Season".. season_num
+@@ -636,7 +638,7 @@
+                 else
+                     playing_number = get_episode_number(filename)
+                 end
+-                if playing_number ~= nil then
++                if playing_number ~= nil and history_number ~= nil and (history_id or history_extra) then
+                     local x = playing_number - history_number --获取集数差值
+                     DANMAKU.episode = episode_number and string.format("第%s话", episode_number + x) or history_dir.episodeTitle
+                     DANMAKU.api_server = history_api_server or nil
+@@ -675,6 +677,7 @@
+     end
+     if is_protocol(path) then
+         load_danmaku_for_url(path)
++        return
+     end
+     if dir and filename then
+         local danmaku_xml = utils.join_path(dir, filename .. ".xml")
+@@ -696,6 +699,7 @@
+ 
+     -- 先读取历史源，确保不满足自动加载条件时仍可手动使用。
+     read_danmaku_source_record(path)
++    toggle_danmaku_switch("off")
+ 
+     -- 网络流在 file-loaded 时的 container-fps 可能尚未就绪。
+     if not video or video["image"] or video["albumart"] or duration < 60 then
+@@ -706,9 +710,12 @@
+         return
+     end
+ 
+-    if options.autoload_for_url and is_protocol(path) then
+-        ENABLED = true
+-        load_danmaku_for_url(path)
++    if is_protocol(path) then
++        if options.autoload_for_url then
++            ENABLED = true
++            load_danmaku_for_url(path)
++        end
++        return
+     end
+ 
+     if filename == nil or dir == nil then
+@@ -730,9 +737,7 @@
+         return
+     end
+ 
+-    if ENABLED and COMMENTS == nil and not is_async_running() then
+-        init(path)
+-    end
++    if ENABLED and COMMENTS == nil and not is_async_running() then init(path) end
+ end)
+ 
+ -------------- 键位绑定 --------------
+@@ -782,13 +787,14 @@
+     end
+ end)
+ 
+-mp.register_script_message("auto_load_fallback", function()
+-    if not FALLBACK_TRIGGER and options.auto_fallback_search and COMMENTS == nil then
+-        FALLBACK_TRIGGER = true
+-        msg.info("自动加载弹幕失败，自动弹出搜索框")
+-        mp.commandv("script-message", "open_search_danmaku_menu")
+-    end
+-end)
++local function request_danmaku_fallback_search()
++    if not ENABLED or FALLBACK_TRIGGER or not options.auto_fallback_search or (COMMENTS and #COMMENTS > 0) then return end
++    FALLBACK_TRIGGER = true
++    msg.info("自动加载弹幕失败，自动弹出搜索框")
++    mp.commandv("script-message", "open_search_danmaku_menu")
++end
++
++mp.register_script_message("auto_load_fallback", request_danmaku_fallback_search)
+ 
+ mp.register_script_message("check-update", check_for_update)
+ mp.register_script_message("clear-source", clear_source)
+diff --git a/scripts/uosc_danmaku/modules/menu.lua b/scripts/uosc_danmaku/modules/menu.lua
+--- a/scripts/uosc_danmaku/modules/menu.lua
++++ b/scripts/uosc_danmaku/modules/menu.lua
+@@ -3,36 +3,6 @@
+ local unpack = unpack or table.unpack
+ 
+ input_loaded, input = pcall(require, "mp.input")
+-
+-local input_requested_cbs, input_live_cbs = {}, {}
+-local function input_open(cb)
+-    table.insert(input_requested_cbs, cb)
+-    input.get(cb)
+-    mp.register_script_message("input-event", function(type, args)
+-        local params = utils.parse_json(args or "") or {}
+-        local cb
+-        if type == "opened" then
+-            cb = table.remove(input_requested_cbs, 1)
+-            if cb then
+-                table.insert(input_live_cbs, cb)
+-            end
+-        elseif type == "closed" then
+-            cb = table.remove(input_live_cbs, 1)
+-            if #input_requested_cbs > 0 then
+-                return
+-            end
+-        else
+-            cb = input_live_cbs[#input_live_cbs] or input_requested_cbs[#input_requested_cbs]
+-        end
+-        if cb and cb[type] then
+-            local suggestions, completion_start_position = cb[type](unpack(params))
+-            if type == "complete" and suggestions then
+-                mp.commandv("script-message-to", "console", "complete",
+-                            utils.format_json(suggestions), completion_start_position)
+-            end
+-        end
+-    end)
+-end
+ 
+ uosc_available = false
+ latest_menu_anime = {}
+@@ -142,8 +112,8 @@
+             end
+         end
+ 
+-        -- 挂到 ctx 上，供 get_animes 的 final_cb 兜底调用
+         ctx.render_final = do_final_update
++
+         if err then
+             ctx.failed_servers = (ctx.failed_servers or 0) + 1
+             msg.debug(("search anime failed for %s: %s"):format(server, tostring(err)))
+@@ -152,15 +122,15 @@
+             return
+         end
+         local data = utils.parse_json(out)
+-        if not data or not data.animes then
++        if type(data) ~= "table" or type(data.animes) ~= "table" then
+             ctx.failed_servers = (ctx.failed_servers or 0) + 1
+             ctx.remaining.n = math.max(0, ctx.remaining.n - 1)
+             if ctx.remaining.n == 0 then pcall(do_final_update) end
+             return
+         end
+         for _, anime in ipairs(data.animes) do
+-            local key = anime.bangumiId or (anime.animeTitle and anime.animeTitle:gsub("%s+", " ") or nil)
+-            if key and not ctx.seen[key] then
++            local key = type(anime) == "table" and anime.bangumiId
++            if key and type(anime.animeTitle) == "string" and not ctx.seen[key] then
+                 ctx.seen[key] = true
+                 ctx.server_items[server] = ctx.server_items[server] or {}
+                 local note = (ctx.server_notes and ctx.server_notes[server]) or nil
+@@ -206,19 +176,17 @@
+         end
+ 
+         if uosc_available then
+-            latest_menu_anime = update_menu_uosc(ctx.menu_type, ctx.menu_title, display_items, ctx.footnote, ctx.menu_cmd, ctx.query,
+-                { "script-message-to", mp.get_script_name(), "cancel-active-request", ctx.menu_type })
+-        else
+-            if not ctx.first_opened.val and input_loaded and (ctx.total_count or 0) > 0 then
+-                ctx.first_opened.val = true
+-                show_message("", 0)
+-                input.terminate()
+-                mp.add_timeout(0.1, function()
+-                    if ctx.rendered then return end
+-                    latest_menu_anime = utils.format_json(display_items)
+-                    open_menu_select(display_items)
+-                end)
+-            end
++            latest_menu_anime = update_menu_uosc(ctx.menu_type, ctx.menu_title, display_items, ctx.footnote, ctx.menu_cmd,
++                ctx.query, nil, { "script-message-to", mp.get_script_name(), "cancel-active-request", ctx.menu_type })
++        elseif not ctx.first_opened and input_loaded and (ctx.total_count or 0) > 0 then
++            ctx.first_opened = true
++            show_message("", 0)
++            input.terminate()
++            mp.add_timeout(0.1, function()
++                if ctx.rendered or request_cancelled then return end
++                latest_menu_anime = utils.format_json(display_items)
++                open_menu_select(display_items)
++            end)
+         end
+ 
+         ctx.remaining.n = math.max(0, ctx.remaining.n - 1)
+@@ -264,7 +232,6 @@
+ 
+     local items = {}
+     local seen = {}
+-    local first_opened = false
+     local remaining = #servers
+     local total_servers = remaining
+     local server_items = {}
+@@ -303,7 +270,6 @@
+     local ctx = {
+         items = items,
+         seen = seen,
+-        first_opened = { val = first_opened },
+         remaining = { n = remaining },
+         message = message,
+         total_servers = total_servers,
+@@ -321,15 +287,26 @@
+     }
+ 
+     local handle_response = make_handle_response(ctx)
++    if #servers == 0 then
++        local text = "未配置弹幕服务器"
++        if uosc_available then update_menu_uosc(menu_type, menu_title, text, footnote, menu_cmd, query)
++        else show_message(text, 3) end
++        return
++    end
+ 
+     local cancel_fn = parallel_requests(servers, build_args, handle_response, function()
+-        if ctx.render_final then pcall(ctx.render_final) end
++        if ctx.render_final then ctx.render_final() end
+     end, { concurrency = 5, per_request_timeout = 60 })
+     active_request_cancel = cancel_fn
+     active_request_type = menu_type
+ end
+ 
+ function get_episodes(animeTitle, bangumiId, api_server)
++    api_server = api_server or get_api_server_list(options.api_server)[1]
++    if not api_server then
++        show_message("未配置弹幕服务器", 3)
++        return
++    end
+     local url = api_server .. "/api/v2/bangumi/" .. bangumiId
+     local items = {}
+ 
+@@ -505,7 +482,7 @@
+     if on_close ~= nil then
+         menu_props.on_close = on_close
+     end
+-    
++
+     if selected_index ~= nil then
+         menu_props.selected_index = selected_index
+     end
+@@ -524,16 +501,25 @@
+ 
+ function open_menu_select(menu_items, is_time, default_item)
+     local item_titles, item_values = {}, {}
++    local selected
+     for i, v in ipairs(menu_items) do
+-        item_titles[i] = is_time and "[" .. v.hint .. "] " .. v.title or
+-            (v.hint and v.title .. " (" .. v.hint .. ")" or v.title)
+-        item_values[i] = v.value
++        if v.selectable ~= false and v.value then
++            local index = #item_titles + 1
++            item_titles[index] = is_time and "[" .. v.hint .. "] " .. v.title or
++                (v.hint and v.title .. " (" .. v.hint .. ")" or v.title)
++            item_values[index] = v.value
++            if i == default_item then selected = index end
++        end
++    end
++    if #item_titles == 0 then
++        show_message(menu_items[1] and menu_items[1].title or "无结果", 3)
++        return
+     end
+     mp.commandv('script-message-to', 'console', 'disable')
+-    input_open({
++    input.select({
+         prompt = is_time and '筛选:' or '选择:',
+         items = item_titles,
+-        default_item = default_item,
++        default_item = selected,
+         submit = function(id)
+             input.terminate()
+             perform_cancel_active_request()
+@@ -546,7 +532,6 @@
+         end,
+         closed = function()
+             show_message("", 0)
+-            input.terminate()
+             perform_cancel_active_request()
+         end,
+     })
+@@ -647,7 +632,7 @@
+         input.set_log(log)
+     end
+ 
+-    input_open({
++    input.get({
+         prompt = '番剧名称:',
+         default_text = title,
+         cursor_position = title and #title + 1,
+@@ -759,7 +744,7 @@
+         return hints[action] or "按回车执行，获取输入源地址url的弹幕"
+     end
+ 
+-    input_open({
++    input.get({
+         keep_open = true,
+         prompt = "请在此输入源地址url: ",
+         opened = function() show_menu() end,
+@@ -1021,7 +1006,7 @@
+         input.set_log(menu_log)
+     end
+ 
+-    input_open({
++    input.get({
+         keep_open = true,
+         prompt = "请在此输入操作（w/s|上移/下移，b|屏蔽词编辑）: ",
+         opened = function() build_menu() end,
+@@ -1171,7 +1156,7 @@
+         input.set_log(menu_log)
+     end
+ 
+-    input_open({
++    input.get({
+         keep_open = true,
+         prompt = "请输入要设置的延迟（秒或 XmYs）: ",
+         opened = function() build_menu() end,
+@@ -1308,7 +1293,7 @@
+         input.set_log(menu_log)
+     end
+ 
+-    input_open({
++    input.get({
+         keep_open = true,
+         prompt = "请在此输入操作（w/s|上移/下移）: ",
+         opened = function() build_menu() end,
+@@ -1535,7 +1520,7 @@
+                 if ok then mp.add_timeout(0.05, open_blacklist_menu) end
+             elseif action == "add" then
+                 mp.commandv("script-message-to", "console", "disable")
+-                input_open({
++                input.get({
+                     prompt = "输入屏蔽词（回车添加）:",
+                     submit = function(text)
+                         input.terminate()
+@@ -1583,7 +1568,7 @@
+                         local op = a_values[a_id]
+                         if op == "edit" then
+                             mp.commandv("script-message-to", "console", "disable")
+-                            input_open({
++                            input.get({
+                                 prompt = "修改规则（原样写入）:",
+                                 default_text = entry.pattern,
+                                 submit = function(text)
+@@ -1680,7 +1665,7 @@
+     end
+ 
+     mp.commandv('script-message-to', 'console', 'disable')
+-    input_open({
++    input.select({
+         prompt = '选择:',
+         items = item_titles,
+         submit = function(id)
+@@ -1797,6 +1782,7 @@
+ 
+ -- 注册函数给 uosc 按钮使用
+ mp.register_script_message("search-anime-event", function(query)
++    if type(query) ~= "string" or not query:find("%S") then return end
+     record_search_history(query)
+     perform_cancel_active_request()
+     if uosc_available then
+@@ -2103,4 +2089,3 @@
+     if message then show_message("[弹幕屏蔽规则] " .. message, ok and 2 or 3) end
+     if ok then mp.add_timeout(0.05, open_blacklist_menu) end
+ end)
+-
+diff --git a/scripts/uosc_danmaku/modules/options.lua b/scripts/uosc_danmaku/modules/options.lua
+--- a/scripts/uosc_danmaku/modules/options.lua
++++ b/scripts/uosc_danmaku/modules/options.lua
+@@ -62,7 +62,7 @@
+     fixtime = 5,
+     --字体
+     fontname = "sans-serif",
+-    --字体大小 
++    --字体大小
+     fontsize = 50,
+     --字体阴影
+     shadow = 0,
+@@ -89,8 +89,8 @@
+     -- 同时支持 JSON 规则文件路径（如 ~~/script-opts/title_replace.json ），文件内容格式与示例字符串规则相同
+     --! 注意：由于 mpv 的 lua 版本限制，自定义规则只支持形如 %n 的捕获组写法，即示例用法，不支持直接替换字符的写法
+     title_replace = [[
+-       [{ 
+-           "rules": [{ "^〔(.-)〕": "%1"},{ "^.*《(.-)》": "%1" }],
++       [{
++           "rules": [{ "^〔(.-)〕": "%1"},{ "^.*《(.-)》": "%1" }]
+        }]
+     ]],
+     -- 指定哈希匹配中需忽略的共享盘（挂载盘）的路径/目录。支持绝对路径和相对路径，多个路径用逗号分隔
+diff --git a/scripts/uosc_danmaku/modules/render.lua b/scripts/uosc_danmaku/modules/render.lua
+--- a/scripts/uosc_danmaku/modules/render.lua
++++ b/scripts/uosc_danmaku/modules/render.lua
+@@ -59,14 +59,14 @@
+ 
+     local fontname = options.fontname
+     local fontsize = options.fontsize
+-    local opacity = tonumber(options.opacity)
+-    local alpha = string.format("%02X", (1 - (opacity or 0)) * 255)
++    local opacity = math.max(0, math.min(1, tonumber(options.opacity) or 0))
++    local alpha = string.format('%02X', math.floor((1 - opacity) * 255 + 0.5))
+ 
+     local width, height = 1920, 1080
+-    local ratio = osd_width / osd_height
++    local ratio = osd_height > 0 and osd_width / osd_height or width / height
+     if width / height < ratio then
+-        height = width / ratio
+-        fontsize = options.fontsize - ratio * 2
++        height = math.floor(width / ratio)
++        fontsize = math.max(1, math.floor(options.fontsize - ratio * 2))
+     end
+ 
+     local ass_events_low = {}
+@@ -157,6 +157,7 @@
+ 
+ function render_danmaku(from_menu, no_osd)
+     if ENABLED and (from_menu or get_danmaku_visibility()) then
++        mp.set_property_native(DANMAKU_COUNT, COMMENTS and #COMMENTS or 0)
+         if not no_osd then
+             show_loaded(true)
+         end
+@@ -169,10 +170,9 @@
+ end
+ 
+ local function filter_state(label, name)
+-    local filters = mp.get_property_native("vf")
+-    for _, filter in pairs(filters) do
+-        if filter.label == label or filter.name == name
+-        or filter.params[name] ~= nil then
++    local filters = mp.get_property_native('vf', {})
++    for _, filter in ipairs(filters) do
++        if filter.label == label or (name and (filter.name == name or (filter.params and filter.params[name] ~= nil))) then
+             return true
+         end
+     end
+@@ -180,7 +180,7 @@
+ end
+ 
+ function show_danmaku_func()
+-    mp.set_property_bool(HAS_DANMAKU, true)
++    mp.set_property_bool(HAS_DANMAKU, COMMENTS ~= nil and #COMMENTS > 0)
+     set_danmaku_visibility(true)
+     render()
+     if not pause then
+@@ -221,9 +221,9 @@
+     local message = string.format("{\\an%d\\pos(%d,%d)}%s", options.message_alignment,
+        options.message_x, options.message_y, text)
+     local width, height = 1920, 1080
+-    local ratio = osd_width / osd_height
++    local ratio = osd_height > 0 and osd_width / osd_height or width / height
+     if width / height < ratio then
+-        height = width / ratio
++        height = math.floor(width / ratio)
+     end
+     message_overlay.res_x = width
+     message_overlay.res_y = height
+@@ -257,6 +257,7 @@
+ end)
+ 
+ mp.add_hook("on_unload", 50, function()
++    cancel_danmaku_requests()
+     FALLBACK_TRIGGER, COMMENTS, DELAY = false, nil, 0
+     stop_time_observer()
+     overlay_low:remove()
+@@ -283,4 +284,5 @@
+     DANMAKU = {sources = {}, count = 1}
+     mp.set_property_native(DANMAKU_COUNT, 0)
+     mp.set_property_bool(HAS_DANMAKU, false)
++    ENABLED = false
+ end)
+diff --git a/scripts/uosc_danmaku/modules/utils.lua b/scripts/uosc_danmaku/modules/utils.lua
+--- a/scripts/uosc_danmaku/modules/utils.lua
++++ b/scripts/uosc_danmaku/modules/utils.lua
+@@ -514,7 +514,7 @@
+ 
+ -- 写history
+ function write_json_file(file_path, data)
+-    return write_file(file_path, utils.format_json(data)) -- 将 Lua 表转换为 JSON 并写入
++    return write_file(file_path, utils.format_json(data))
+ end
+ 
+ -- 通用写文件原语（历史记录、黑名单等共用）
+@@ -522,16 +522,27 @@
+     if type(file_path) ~= "string" or file_path == "" or content == nil then
+         return false
+     end
+-    local file = io.open(file_path, "wb")
+-    if not file then return false end
+-    file:write(content)
+-    file:close()
+-    return true
++    local temp_path = file_path .. '.' .. utils.getpid() .. '.tmp'
++    local file, err = io.open(temp_path, 'wb')
++    if file then
++        local written, write_error = file:write(content)
++        local closed, close_error = file:close()
++        if written and closed then
++            local renamed
++            renamed, err = os.rename(temp_path, file_path)
++            if renamed then return true end
++        else
++            err = write_error or close_error
++        end
++        os.remove(temp_path)
++    end
++    msg.warn('Cannot save danmaku state: ' .. tostring(err))
++    return false
+ end
+ 
+ -- 应用额外的自定义标题替换规则
+ function title_replace(title)
+-    if not title then return title end 
++    if not title then return title end
+     local content = options.title_replace
+     if content == nil or content == "" then
+         return title
+@@ -844,217 +855,103 @@
+     return result
+ end
+ 
+--- 内部的异步运行计数
+-local async_running_count = 0
+-
+-function mark_async_start()
+-    async_running_count = async_running_count + 1
+-end
+-
+-function mark_async_end()
+-    if async_running_count > 0 then
+-        async_running_count = async_running_count - 1
+-    end
+-end
++-- Subprocesses and queued requests belong to the current playback session.
++local requests, batches = {}, {}
+ 
+ function is_async_running()
+-    return async_running_count > 0
+-end
+-
+--- 异步执行命令
+--- 同时返回 abort 函数，用于取消异步命令
++    return next(requests) ~= nil or next(batches) ~= nil
++end
++
++function cancel_danmaku_requests()
++    for cancel in pairs(batches) do cancel() end
++    for cancel in pairs(requests) do cancel() end
++end
++
+ function call_cmd_async(args, callback)
+-    -- 标记异步开始
+-    mark_async_start()
+-
+-    local abort_signal = mp.command_native_async({
++    local abort_signal
++    local function cancel()
++        if not requests[cancel] then return end
++        requests[cancel] = nil
++        mp.abort_async_command(abort_signal)
++    end
++    requests[cancel] = true
++    abort_signal = mp.command_native_async({
+         name = 'subprocess',
+         capture_stderr = true,
+         capture_stdout = true,
+         playback_only = true,
+         args = args,
+-    }, function(success, result, error)
+-        -- 标记异步结束
+-        mark_async_end()
+-
++    }, function(success, result, err)
++        if not requests[cancel] then return end
++        requests[cancel] = nil
+         if not success or not result or result.status ~= 0 then
+-            local exit_code = (result and result.status or 'unknown')
+-            local message = error or (
+-                result and ((result.stdout or '') .. (result.stderr or ''))
+-            ) or ''
+-            callback('Calling failed. Exit code: ' .. exit_code .. ' Error: ' .. message, {})
+-            return
+-        end
+-
+-        local json = result and type(result.stdout) == 'string' and result.stdout or ''
+-        return callback(nil, json)
++            callback('Subprocess failed: ' .. tostring(err or (result and result.status)), nil)
++        else
++            callback(nil, result.stdout or '')
++        end
+     end)
+-
+-    return function()
+-        mp.abort_async_command(abort_signal)
+-    end
+-end
+-
+-local function yield_once()
+-    local co = coroutine.running()
+-    mp.add_timeout(0, function()
+-        coroutine.resume(co)
+-    end)
+-    coroutine.yield()
+-end
+-
+-local function make_safe_resume(co, timer_ref)
+-    local resumed = false
+-
+-    return function(...)
+-        if resumed then return end
+-        resumed = true
+-
+-        if timer_ref.timer then
+-            timer_ref.timer:kill()
+-            timer_ref.timer = nil
+-        end
+-
+-        local ok, err = coroutine.resume(co, ...)
+-        if not ok then
+-            mp.msg.warn("resume failed: " .. tostring(err))
+-        end
+-    end
+-end
+-
+-function await_call_cmd(args, timeout, on_start)
+-    local co = coroutine.running()
+-
+-    local timer_ref = { timer = nil }
+-    local safe_resume = make_safe_resume(co, timer_ref)
+-
+-    local abort_fn = call_cmd_async(args, function(err, out)
+-        safe_resume(err, out)
+-    end)
+-
+-    if on_start and type(on_start) == 'function' then
+-        pcall(on_start, abort_fn)
+-    end
+-
+-    if timeout and type(timeout) == 'number' and timeout > 0 then
+-        timer_ref.timer = mp.add_timeout(timeout, function()
+-            if abort_fn then pcall(abort_fn) end
+-            safe_resume("timeout", nil)
+-        end)
+-    end
+-
+-    return coroutine.yield()
+-end
+-
+--- 并行请求调度器
+--- servers: { "url1", "url2", ... }
+--- build_args_fn(server) -> args
+--- per_response_cb(server, err, stdout)
+--- final_cb() 可选
+--- opts: { concurrency=3, per_request_timeout=10 }
+-function parallel_requests(servers, build_args_fn, per_response_cb, final_cb, opts)
+-    if type(final_cb) == 'table' and opts == nil then
+-        opts = final_cb
+-        final_cb = nil
+-    end
+-
++    return cancel
++end
++
++-- Limit concurrent work; retire each request once, either by reply or timeout.
++function parallel_requests(servers, build_args, on_response, on_complete, opts)
+     opts = opts or {}
+     local concurrency = opts.concurrency or 3
+     local timeout = opts.per_request_timeout or 10
+-
+-    local in_flight_abort = {}
+-    local in_flight_count = 0
+-    local aborted = false
+-    local idx = 1
+-    local monitor = nil
+-
+-    -- worker 协程
+-    local function worker()
+-        while true do
+-            if aborted then return end
+-
+-            local i = idx
+-            if i > #servers then return end
+-            idx = idx + 1
+-
+-            local server = servers[i]
+-            local args = build_args_fn(server)
+-
+-            if not args then
+-                if not aborted then
+-                    pcall(per_response_cb, server, "no_args", nil)
+-                end
+-
+-                yield_once()
+-            else
+-                local ok, err, out = pcall(function()
+-                    return await_call_cmd(args, timeout, function(ab)
+-                        in_flight_abort[i] = ab
+-                        in_flight_count = in_flight_count + 1
+-                    end)
+-                end)
+-
+-                -- 请求结束
+-                if in_flight_abort[i] then
+-                    in_flight_abort[i] = nil
+-                    in_flight_count = in_flight_count - 1
+-                end
+-
+-                if aborted then return end
+-
+-                if not ok then
+-                    pcall(per_response_cb, server, tostring(err), nil)
+-                else
+-                    pcall(per_response_cb, server, err, out)
+-                end
+-            end
+-        end
+-    end
+-
+-    -- 启动 worker
+-    local workers = {}
+-    for i = 1, math.min(concurrency, #servers) do
+-        local co = coroutine.create(worker)
+-        local ok, res = coroutine.resume(co)
+-        if not ok then
+-            mp.msg.warn("worker start failed: " .. tostring(res))
+-        end
+-        workers[#workers + 1] = co
+-    end
+-
+-    -- monitor（完成检测）
+-    monitor = mp.add_periodic_timer(0.05, function()
+-        if aborted then
+-            monitor:kill()
+-            return
+-        end
+-
+-        local all_assigned = (idx > #servers)
+-        local any_inflight = (in_flight_count > 0)
+-
+-        if all_assigned and not any_inflight then
+-            monitor:kill()
+-            if final_cb then pcall(final_cb) end
+-        end
++    local next_index, running = 1, 0
++    local in_flight = {}
++    local cancelled = false
++    local fill, start_timer
++
++    local function cancel()
++        cancelled = true
++        start_timer:kill()
++        batches[cancel] = nil
++        for _, request in pairs(in_flight) do
++            request.timer:kill()
++            request.abort()
++        end
++        in_flight = {}
++    end
++
++    local function start(index, server, args)
++        local function finish(err, out)
++            local request = in_flight[index]
++            request.timer:kill()
++            in_flight[index] = nil
++            running = running - 1
++            on_response(server, err, out)
++            fill()
++        end
++
++        local abort = call_cmd_async(args, finish)
++        local timer = mp.add_timeout(timeout, function()
++            abort()
++            finish('timeout', nil)
++        end)
++        in_flight[index] = {timer = timer, abort = abort}
++        running = running + 1
++    end
++
++    fill = function()
++        while not cancelled and running < concurrency and next_index <= #servers do
++            local index = next_index
++            next_index = index + 1
++            local server = servers[index]
++            local args = build_args(server)
++            if args then start(index, server, args) else on_response(server, 'no_args', nil) end
++        end
++        if not cancelled and running == 0 then
++            batches[cancel] = nil
++            if on_complete then on_complete() end
++        end
++    end
++
++    start_timer = mp.add_timeout(0, function()
++        if not cancelled then fill() end
+     end)
+-
+-    -- 返回取消函数
+-    return function()
+-        if aborted then return end
+-        aborted = true
+-
+-        for i, abort_fn in pairs(in_flight_abort) do
+-            if abort_fn then pcall(abort_fn) end
+-            in_flight_abort[i] = nil
+-        end
+-
+-        in_flight_count = 0
+-
+-        if monitor then
+-            monitor:kill()
+-            monitor = nil
+-        end
+-    end
++    batches[cancel] = true
++    return cancel
+ end
+ 
+ 
+diff --git a/scripts/uosc_danmaku/sites/youku.lua b/scripts/uosc_danmaku/sites/youku.lua
+--- a/scripts/uosc_danmaku/sites/youku.lua
++++ b/scripts/uosc_danmaku/sites/youku.lua
+@@ -121,8 +121,6 @@
+     local args = build_curl_args(server.url, headers)
+     table.insert(args, '--data-urlencode')
+     table.insert(args, 'data=' .. server.data)
+-    msg.info('youku build args mat=' .. tostring(server.mat) .. ' sign=' .. tostring(server.sign) .. ' msg_b64_prefix=' .. string.sub(server.msg_b64 or '', 1, 16))
+-    msg.verbose('youku curl args: ' .. table.concat(args, ' '))
+     return args
+ end
+ 

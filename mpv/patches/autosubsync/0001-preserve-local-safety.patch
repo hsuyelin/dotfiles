@@ -1,0 +1,2062 @@
+diff --git a/scripts/autosubsync/LICENSE b/scripts/autosubsync/LICENSE
+index 7e2e686..aa7978a 100644
+--- a/scripts/autosubsync/LICENSE
++++ b/scripts/autosubsync/LICENSE
+@@ -1,21 +1,21 @@
+-MIT License
+-
+-Copyright (c) 2020 joaquintorres
+-
+-Permission is hereby granted, free of charge, to any person obtaining a copy
+-of this software and associated documentation files (the "Software"), to deal
+-in the Software without restriction, including without limitation the rights
+-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+-copies of the Software, and to permit persons to whom the Software is
+-furnished to do so, subject to the following conditions:
+-
+-The above copyright notice and this permission notice shall be included in all
+-copies or substantial portions of the Software.
+-
+-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+-SOFTWARE.
++MIT License
++
++Copyright (c) 2020 joaquintorres
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/scripts/autosubsync/README.md b/scripts/autosubsync/README.md
+index b078831..c1997cc 100644
+--- a/scripts/autosubsync/README.md
++++ b/scripts/autosubsync/README.md
+@@ -1,140 +1,140 @@
+-# autosubsync-mpv
+-
+-Automatic subtitle synchronization script for [mpv](https://wiki.archlinux.org/index.php/Mpv).
+-
+-A demo can be viewed on <a target="_blank" href="https://www.youtube.com/watch?v=w1vwnUiF6Bc"><img src="https://user-images.githubusercontent.com/69171671/115097010-4bd13c80-9f17-11eb-83e9-2583658f73bc.png" width="80px"></a>
+-
+-Supported backends:
+-* [ffsubsync](https://github.com/smacke/ffsubsync)
+-* [alass](https://github.com/kaegi/alass)
+-
+-## Installation
+-
+-0. Make sure you have mpv v0.33 or higher installed.
+-    ```
+-    $ mpv --version
+-    ```
+-1. Install [FFmpeg](https://wiki.archlinux.org/index.php/FFmpeg):
+-    ```
+-    $ pacman -S ffmpeg
+-    ```
+-    Windows users have to manually install FFmpeg from [here](https://ffmpeg.zeranoe.com/builds/).
+-2. Install your retiming program of choice,
+-[ffsubsync](https://github.com/smacke/ffsubsync), [alass](https://github.com/kaegi/alass) or both:
+-    ```
+-    $ pip install ffsubsync
+-    ```
+-    ```
+-    $ trizen -S alass-git # for Arch-based distros
+-    ```
+-
+-3. Download the add-on and save it to your mpv scripts folder.
+-
+-    | GNU/Linux | Windows |
+-    |---|---|
+-    | `~/.config/mpv/scripts` | `%AppData%\mpv\scripts\` |
+-
+-    To do it in one command:
+-
+-    ```
+-    $ git clone 'https://github.com/Ajatt-Tools/autosubsync-mpv' ~/.config/mpv/scripts/autosubsync
+-    ```
+-
+-## Configuration
+-
+-You can skip this step if the add-on works out of the box.
+-
+-Create a config file:
+-
+-| GNU/Linux | Windows |
+-|---|---|
+-| `~/.config/mpv/script-opts/autosubsync.conf` | `%AppData%\mpv\script-opts\autosubsync.conf` |
+-
+-Example config:
+-
+-```
+-# Absolute paths to the executables, if needed:
+-
+-# 1. ffmpeg
+-ffmpeg_path=C:/Program Files/ffmpeg/bin/ffmpeg.exe
+-ffmpeg_path=/usr/bin/ffmpeg
+-
+-# 2. ffsubsync
+-ffsubsync_path=C:/Program Files/ffsubsync/ffsubsync.exe
+-ffsubsync_path=/home/user/.local/bin/ffsubsync
+-
+-# 3. alass
+-alass_path=C:/Program Files/ffmpeg/bin/alass.exe
+-alass_path=/usr/bin/alass
+-
+-# Preferred retiming tool. Allowed options: 'ffsubsync', 'alass', 'ask'.
+-# If set to 'ask', the add-on will ask to choose the tool every time:
+-
+-# 1. Preferred tool for syncing to audio.
+-audio_subsync_tool=ask
+-audio_subsync_tool=ffsubsync
+-audio_subsync_tool=alass
+-
+-# 2. Preferred tool for syncing to another subtitle.
+-altsub_subsync_tool=ask
+-altsub_subsync_tool=ffsubsync
+-altsub_subsync_tool=alass
+-
+-# Unload old subs (yes,no)
+-# After retiming, tell mpv to forget the original subtitle track.
+-unload_old_sub=yes
+-unload_old_sub=no
+-
+-# Overwrite the original subtitle file.
+-# Replace the old subtitle file with the retimed file.
+-overwrite_old_sub=yes
+-overwrite_old_sub=no
+-
+-# Directory to write the new subtitle file to.
+-# If set to empty, the directory of the original subtitle will be used.
+-new_sub_directory=
+-new_sub_directory=~~/retimed-subtitles
+-```
+-
+-## Notes
+-
+-* On Windows, you need to use forward slashes or double backslashes for your path.
+-For example, `"C:\\Users\\YourPath\\Scripts\\ffsubsync"`
+-or `"C:/Users/YourPath/Scripts/ffsubsync"`,
+-or it might not work.
+-
+-* On GNU/Linux you can use `which ffsubsync` to find out where it is.
+-
+-## Usage
+-
+-When you have an out of sync sub, press `n` to synchronize it.
+-
+-`ffsubsync` can typically take up to about 20-30 seconds
+-to synchronize (I've seen it take as much as 2 minutes
+-with a very large file on a lower end computer), so it
+-would probably be faster to find another, properly
+-synchronized subtitle with `autosub` or `trueautosub`.
+-Many times this is just not possible, as all available
+-subs for your specific language are out of sync.
+-
+-Take into account that using this script has the
+-same limitations as `ffsubsync`, so subtitles that have
+-a lot of extra text or are meant for an entirely different
+-version of the video might not sync properly. `alass` is supposed
+-to handle some edge cases better, but I haven't fully tested it yet,
+-obtaining similar results with both.
+-
+-Note that the script will create a new subtitle file, in the same folder
+-as the original, with the `_retimed` suffix at the end.
+-
+-## Issues and feedback
+-
+-If you are having trouble getting it to work or you've found a bug,
+-feel free to [join our community](https://tatsumoto-ren.github.io/blog/join-our-community.html) to ask directly.
+-
+-Try to check if
+-[ffsubsync](https://github.com/smacke/ffsubsync)
+-or
+-[alass](https://github.com/kaegi/alass)
+-works properly outside of `mpv` first.
+-If the retiming tool of choice isn't working, `autosubsync` will likely fail.
++# autosubsync-mpv
++
++Automatic subtitle synchronization script for [mpv](https://wiki.archlinux.org/index.php/Mpv).
++
++A demo can be viewed on <a target="_blank" href="https://www.youtube.com/watch?v=w1vwnUiF6Bc"><img src="https://user-images.githubusercontent.com/69171671/115097010-4bd13c80-9f17-11eb-83e9-2583658f73bc.png" width="80px"></a>
++
++Supported backends:
++* [ffsubsync](https://github.com/smacke/ffsubsync)
++* [alass](https://github.com/kaegi/alass)
++
++## Installation
++
++0. Make sure you have mpv v0.33 or higher installed.
++    ```
++    $ mpv --version
++    ```
++1. Install [FFmpeg](https://wiki.archlinux.org/index.php/FFmpeg):
++    ```
++    $ pacman -S ffmpeg
++    ```
++    Windows users have to manually install FFmpeg from [here](https://ffmpeg.zeranoe.com/builds/).
++2. Install your retiming program of choice,
++[ffsubsync](https://github.com/smacke/ffsubsync), [alass](https://github.com/kaegi/alass) or both:
++    ```
++    $ pip install ffsubsync
++    ```
++    ```
++    $ trizen -S alass-git # for Arch-based distros
++    ```
++
++3. Download the add-on and save it to your mpv scripts folder.
++
++    | GNU/Linux | Windows |
++    |---|---|
++    | `~/.config/mpv/scripts` | `%AppData%\mpv\scripts\` |
++
++    To do it in one command:
++
++    ```
++    $ git clone 'https://github.com/Ajatt-Tools/autosubsync-mpv' ~/.config/mpv/scripts/autosubsync
++    ```
++
++## Configuration
++
++You can skip this step if the add-on works out of the box.
++
++Create a config file:
++
++| GNU/Linux | Windows |
++|---|---|
++| `~/.config/mpv/script-opts/autosubsync.conf` | `%AppData%\mpv\script-opts\autosubsync.conf` |
++
++Example config:
++
++```
++# Absolute paths to the executables, if needed:
++
++# 1. ffmpeg
++ffmpeg_path=C:/Program Files/ffmpeg/bin/ffmpeg.exe
++ffmpeg_path=/usr/bin/ffmpeg
++
++# 2. ffsubsync
++ffsubsync_path=C:/Program Files/ffsubsync/ffsubsync.exe
++ffsubsync_path=/home/user/.local/bin/ffsubsync
++
++# 3. alass
++alass_path=C:/Program Files/ffmpeg/bin/alass.exe
++alass_path=/usr/bin/alass
++
++# Preferred retiming tool. Allowed options: 'ffsubsync', 'alass', 'ask'.
++# If set to 'ask', the add-on will ask to choose the tool every time:
++
++# 1. Preferred tool for syncing to audio.
++audio_subsync_tool=ask
++audio_subsync_tool=ffsubsync
++audio_subsync_tool=alass
++
++# 2. Preferred tool for syncing to another subtitle.
++altsub_subsync_tool=ask
++altsub_subsync_tool=ffsubsync
++altsub_subsync_tool=alass
++
++# Unload old subs (yes,no)
++# After retiming, tell mpv to forget the original subtitle track.
++unload_old_sub=yes
++unload_old_sub=no
++
++# Overwrite the original subtitle file.
++# Replace the old subtitle file with the retimed file.
++overwrite_old_sub=yes
++overwrite_old_sub=no
++
++# Directory to write the new subtitle file to.
++# If set to empty, the directory of the original subtitle will be used.
++new_sub_directory=
++new_sub_directory=~~/retimed-subtitles
++```
++
++## Notes
++
++* On Windows, you need to use forward slashes or double backslashes for your path.
++For example, `"C:\\Users\\YourPath\\Scripts\\ffsubsync"`
++or `"C:/Users/YourPath/Scripts/ffsubsync"`,
++or it might not work.
++
++* On GNU/Linux you can use `which ffsubsync` to find out where it is.
++
++## Usage
++
++When you have an out of sync sub, press `n` to synchronize it.
++
++`ffsubsync` can typically take up to about 20-30 seconds
++to synchronize (I've seen it take as much as 2 minutes
++with a very large file on a lower end computer), so it
++would probably be faster to find another, properly
++synchronized subtitle with `autosub` or `trueautosub`.
++Many times this is just not possible, as all available
++subs for your specific language are out of sync.
++
++Take into account that using this script has the
++same limitations as `ffsubsync`, so subtitles that have
++a lot of extra text or are meant for an entirely different
++version of the video might not sync properly. `alass` is supposed
++to handle some edge cases better, but I haven't fully tested it yet,
++obtaining similar results with both.
++
++Note that the script will create a new subtitle file, in the same folder
++as the original, with the `_retimed` suffix at the end.
++
++## Issues and feedback
++
++If you are having trouble getting it to work or you've found a bug,
++feel free to [join our community](https://tatsumoto-ren.github.io/blog/join-our-community.html) to ask directly.
++
++Try to check if
++[ffsubsync](https://github.com/smacke/ffsubsync)
++or
++[alass](https://github.com/kaegi/alass)
++works properly outside of `mpv` first.
++If the retiming tool of choice isn't working, `autosubsync` will likely fail.
+diff --git a/scripts/autosubsync/autosubsync.lua b/scripts/autosubsync/autosubsync.lua
+index fe2cbc3..250d561 100644
+--- a/scripts/autosubsync/autosubsync.lua
++++ b/scripts/autosubsync/autosubsync.lua
+@@ -1,536 +1,404 @@
+--- Usage:
+---  default keybinding: n
+---  add the following to your input.conf to change the default keybinding:
+---  keyname script_binding autosubsync-menu
+-
+-local mp = require('mp')
+-local utils = require('mp.utils')
+-local mpopt = require('mp.options')
+-local menu = require('menu')
+-local sub = require('subtitle')
+-local h = require('helpers')
+-local ref_selector
+-local engine_selector
+-local track_selector
+-
+--- Config
+--- Options can be changed here or in a separate config file.
+--- Config path: ~/.config/mpv/script-opts/autosubsync.conf
+-local config = {
+-    -- Change the following lines if the locations of executables differ from the defaults
+-    -- If set to empty, the path will be guessed.
+-    ffmpeg_path = "",
+-    ffsubsync_path = "",
+-    alass_path = "",
+-
+-    -- Choose what tool to use. Allowed options: ffsubsync, alass, ask.
+-    -- If set to ask, the add-on will ask to choose the tool every time.
+-    audio_subsync_tool = "ask",
+-    altsub_subsync_tool = "ask",
+-
+-    -- After retiming, tell mpv to forget the original subtitle track.
+-    unload_old_sub = true,
+-
+-    -- Overwrite the original subtitle file
+-    overwrite_old_sub = false,
+-
+-    -- Directory to write the new subtitle file to.
+-    -- If set to empty, the directory of the original subtitle will be used.
+-    new_sub_directory = "",
+-}
+-mpopt.read_options(config, 'autosubsync')
+-
+--- Snippet borrowed from stackoverflow to get the operating system
+--- originally found at: https://stackoverflow.com/a/30960054
+-local os_name = (function()
+-    if os.getenv("HOME") == nil then
+-        return function()
+-            return "Windows"
+-        end
+-    else
+-        return function()
+-            return "*nix"
+-        end
+-    end
+-end)()
+-
+-local os_temp = (function()
+-    if os_name() == "Windows" then
+-        return function()
+-            return os.getenv('TEMP')
+-        end
+-    else
+-        return function()
+-            return '/tmp/'
+-        end
+-    end
+-end)()
+-
+-local function notify(message, level, duration)
+-    level = level or 'info'
+-    duration = duration or 1
+-    mp.msg[level](message)
+-    mp.osd_message(message, duration)
+-end
+-
+-local function subprocess(args)
+-    return mp.command_native {
+-        name = "subprocess",
+-        playback_only = false,
+-        capture_stdout = true,
+-        args = args
+-    }
+-end
+-
+-local url_decode = function(url)
+-    local function hex_to_char(x)
+-        return string.char(tonumber(x, 16))
+-    end
+-    if url ~= nil then
+-        url = url:gsub("^file://", "")
+-        url = url:gsub("+", " ")
+-        url = url:gsub("%%(%x%x)", hex_to_char)
+-        return url
+-    else
+-        return
+-    end
+-end
+-
+-local function get_loaded_tracks(track_type)
+-    local result = {}
+-    local track_list = mp.get_property_native('track-list')
+-    for _, track in pairs(track_list) do
+-        if track.type == track_type then
+-            track['external-filename'] = track.external and url_decode(track['external-filename'])
+-            table.insert(result, track)
+-        end
+-    end
+-    return result
+-end
+-
+-local function get_active_track(track_type)
+-    local track_list = mp.get_property_native('track-list')
+-    for num, track in ipairs(track_list) do
+-        if track.type == track_type and track.selected == true then
+-            if track.external and not h.file_exists(track['external-filename']) then
+-                track['external-filename'] = url_decode(track['external-filename'])
+-            end
+-            if not (track_type == 'sub' and track.id == mp.get_property_native('secondary-sid')) then
+-                return num, track
+-            end
+-        end
+-    end
+-    return notify(string.format("Error: no track of type '%s' selected", track_type), "error", 3)
+-end
+-
+-local function remove_extension(filename)
+-    return filename:gsub('%.%w+$', '')
+-end
+-
+-local function get_extension(filename)
+-    return filename:match("^.+(%.%w+)$")
+-end
+-
+-local function startswith(str, prefix)
+-    return string.sub(str, 1, string.len(prefix)) == prefix
+-end
+-
+-local function get_retimed_sub_directory(sub_path)
+-    local sub_dir, sub_name = utils.split_path(sub_path)
+-    local video_dir, video_name = utils.split_path(mp.get_property("path"))
+-
+-    if config.new_sub_directory ~= "" then
+-        return config.new_sub_directory
+-    elseif startswith(sub_dir, os_temp()) then
+-        return video_dir
+-    else
+-        return sub_dir
+-    end
+-end
+-
+-local function get_retimed_sub_name(sub_path, suffix)
+-    local sub_dir, sub_name = utils.split_path(sub_path)
+-    local video_dir, video_name = utils.split_path(mp.get_property("path"))
+-
+-    if startswith(sub_dir, os_temp()) then
+-        return table.concat { remove_extension(video_name), suffix, get_extension(sub_name) }
+-    else
+-        return table.concat { remove_extension(sub_name), suffix, get_extension(sub_name) }
+-    end
+-end
+-
+-local function mkfp_retimed(sub_path, suffix)
+-    if config.overwrite_old_sub then
+-        return sub_path
+-    else
+-        return utils.join_path(
+-            get_retimed_sub_directory(sub_path),
+-            get_retimed_sub_name(sub_path, suffix)
+-        )
+-    end
+-end
+-
+-local function engine_is_set()
+-    local subsync_tool = ref_selector:get_subsync_tool()
+-    if h.is_empty(subsync_tool) or subsync_tool == "ask" then
+-        return false
+-    else
+-        return true
+-    end
+-end
+-
+-local function extract_to_file(subtitle_track)
+-    local codec_ext_map = { subrip = "srt", ass = "ass" }
+-    local ext = codec_ext_map[subtitle_track['codec']]
+-    if ext == nil then
+-        return notify(string.format("Error: unsupported codec: %s", subtitle_track['codec']), "error", 3)
+-    end
+-    local temp_sub_fp = utils.join_path(os_temp(), 'autosubsync_extracted.' .. ext)
+-    notify("Extracting internal subtitles...", nil, 3)
+-    local ret = subprocess {
+-        config.ffmpeg_path,
+-        "-hide_banner",
+-        "-nostdin",
+-        "-y",
+-        "-loglevel", "quiet",
+-        "-an",
+-        "-vn",
+-        "-i", mp.get_property("path"),
+-        "-map", "0:" .. (subtitle_track and subtitle_track['ff-index'] or 's'),
+-        "-f", ext,
+-        temp_sub_fp
+-    }
+-    if ret == nil or ret.status ~= 0 or not h.file_exists(temp_sub_fp) then
+-        return notify("Couldn't extract internal subtitle.\nMake sure the video has internal subtitles.", "error", 7)
+-    end
+-    return temp_sub_fp
+-end
+-
+-local function sync_subtitles(ref_sub_path)
+-    local reference_file_path = ref_sub_path or mp.get_property("path")
+-    local _, sub_track = get_active_track('sub')
+-    if sub_track == nil then
+-        return
+-    end
+-    local subtitle_path = sub_track.external and sub_track['external-filename'] or extract_to_file(sub_track)
+-    local engine_name = engine_selector:get_engine_name()
+-    local engine_path = config[engine_name .. '_path']
+-
+-    if h.is_path(config.ffmpeg_path) and not h.file_exists(engine_path) then
+-        return notify(
+-                string.format("Can't find %s executable.\nPlease specify the correct path in the config.", engine_name),
+-                "error",
+-                5
+-        )
+-    end
+-
+-    if not h.file_exists(subtitle_path) then
+-        return notify(
+-                table.concat {
+-                    "Subtitle synchronization failed:\nCouldn't find ",
+-                    subtitle_path or "external subtitle file."
+-                },
+-                "error",
+-                3
+-        )
+-    end
+-
+-    local retimed_subtitle_path = mkfp_retimed(subtitle_path, '_retimed')
+-
+-    notify(string.format("Starting %s...", engine_name), nil, 2)
+-
+-    local ret
+-    if engine_name == "ffsubsync" then
+-        local args = { config.ffsubsync_path, reference_file_path, "-i", subtitle_path, "-o", retimed_subtitle_path }
+-        if not ref_sub_path then
+-            table.insert(args, '--reference-stream')
+-            table.insert(args, '0:' .. get_active_track('audio'))
+-        end
+-        ret = subprocess(args)
+-    else
+-        ret = subprocess { config.alass_path, reference_file_path, subtitle_path, retimed_subtitle_path }
+-    end
+-
+-    if ret == nil then
+-        return notify("Parsing failed or no args passed.", "fatal", 3)
+-    end
+-
+-    if ret.status == 0 then
+-        local old_sid = mp.get_property("sid")
+-        if mp.commandv("sub_add", retimed_subtitle_path) then
+-            notify("Subtitle synchronized.", nil, 2)
+-            mp.set_property("sub-delay", 0)
+-            if config.unload_old_sub then
+-                mp.commandv("sub_remove", old_sid)
+-            end
+-        else
+-            notify("Error: couldn't add synchronized subtitle.", "error", 3)
+-        end
+-    else
+-        notify("Subtitle synchronization failed.", "error", 3)
+-    end
+-end
+-
+-local function sync_to_subtitle()
+-    local selected_track = track_selector:get_selected_track()
+-
+-    if selected_track and selected_track.external then
+-        sync_subtitles(selected_track['external-filename'])
+-    else
+-        if h.is_path(config.ffmpeg_path) and not h.file_exists(config.ffmpeg_path) then
+-            return notify("Can't find ffmpeg executable.\nPlease specify the correct path in the config.", "error", 5)
+-        end
+-        local temp_sub_fp = extract_to_file(selected_track)
+-        if temp_sub_fp then
+-            sync_subtitles(temp_sub_fp)
+-            os.remove(temp_sub_fp)
+-        end
+-    end
+-end
+-
+-local function sync_to_manual_offset()
+-    local _, track = get_active_track('sub')
+-    local sub_delay = tonumber(mp.get_property("sub-delay"))
+-    if tonumber(sub_delay) == 0 then
+-        return notify("There were no manual timings set, nothing to do!", "error", 7)
+-    end
+-    local file_path = track.external and track['external-filename'] or extract_to_file(track)
+-    if file_path == nil then
+-        return
+-    end
+-
+-    local ext = get_extension(file_path)
+-    local codec_parser_map = { ass = sub.ASS, subrip = sub.SRT }
+-    local parser = codec_parser_map[track['codec']]
+-    if parser == nil then
+-        return notify(string.format("Error: unsupported codec: %s", track['codec']), "error", 3)
+-    end
+-    local s = parser:populate(file_path)
+-    s:shift_timing(sub_delay)
+-    if track.external == false then
+-        os.remove(file_path)
+-    end
+-    s.filename = mkfp_retimed(file_path, '_manual_timing')
+-    s:save()
+-    mp.commandv("sub_add", s.filename)
+-    if config.unload_old_sub then
+-        mp.commandv("sub_remove", track.id)
+-    end
+-    mp.set_property("sub-delay", 0)
+-    return notify(string.format("Manual timings saved, loading '%s'", s.filename), "info", 7)
+-end
+-
+-------------------------------------------------------------
+--- Menu actions & bindings
+-
+-ref_selector = menu:new {
+-    items = { 'Sync to audio', 'Sync to another subtitle', 'Save current timings', 'Cancel' },
+-    last_choice = 'audio',
+-    pos_x = 50,
+-    pos_y = 50,
+-    text_color = 'fff5da',
+-    border_color = '2f1728',
+-    active_color = 'ff6b71',
+-    inactive_color = 'fff5da',
+-}
+-
+-function ref_selector:get_keybindings()
+-    return {
+-        { key = 'h', fn = function() self:close() end },
+-        { key = 'j', fn = function() self:down() end },
+-        { key = 'k', fn = function() self:up() end },
+-        { key = 'l', fn = function() self:act() end },
+-        { key = 'down', fn = function() self:down() end },
+-        { key = 'up', fn = function() self:up() end },
+-        { key = 'Enter', fn = function() self:act() end },
+-        { key = 'ESC', fn = function() self:close() end },
+-        { key = 'n', fn = function() self:close() end },
+-        { key = 'WHEEL_DOWN', fn = function() self:down() end },
+-        { key = 'WHEEL_UP', fn = function() self:up() end },
+-        { key = 'MBTN_LEFT', fn = function() self:act() end },
+-        { key = 'MBTN_RIGHT', fn = function() self:close() end },
+-    }
+-end
+-
+-function ref_selector:new(o)
+-    self.__index = self
+-    o = o or {}
+-    return setmetatable(o, self)
+-end
+-
+-function ref_selector:get_ref()
+-    if self.selected == 1 then
+-        return 'audio'
+-    elseif self.selected == 2 then
+-        return 'sub'
+-    else
+-        return nil
+-    end
+-end
+-
+-function ref_selector:get_subsync_tool()
+-    if self.selected == 1 then
+-        return config.audio_subsync_tool
+-    elseif self.selected == 2 then
+-        return config.altsub_subsync_tool
+-    end
+-end
+-
+-function ref_selector:act()
+-    self:close()
+-
+-    if self.selected == 3 then
+-        return sync_to_manual_offset()
+-    end
+-    if self.selected == 4 then
+-        return
+-    end
+-
+-    engine_selector:init()
+-end
+-
+-function ref_selector:call_subsync()
+-    if self.selected == 1 then
+-        sync_subtitles()
+-    elseif self.selected == 2 then
+-        sync_to_subtitle()
+-    elseif self.selected == 3 then
+-        sync_to_manual_offset()
+-    end
+-end
+-
+-function ref_selector:open()
+-    self.selected = 1
+-    for _, val in pairs(self:get_keybindings()) do
+-        mp.add_forced_key_binding(val.key, val.key, val.fn)
+-    end
+-    self:draw()
+-end
+-
+-function ref_selector:close()
+-    for _, val in pairs(self:get_keybindings()) do
+-        mp.remove_key_binding(val.key)
+-    end
+-    self:erase()
+-end
+-
+-
+-------------------------------------------------------------
+--- Engine selector
+-
+-engine_selector = ref_selector:new {
+-    items = { 'ffsubsync', 'alass', 'Cancel' },
+-    last_choice = 'ffsubsync',
+-}
+-
+-function engine_selector:init()
+-    if not engine_is_set() then
+-        engine_selector:open()
+-    else
+-        track_selector:init()
+-    end
+-end
+-
+-function engine_selector:get_engine_name()
+-    return engine_is_set() and ref_selector:get_subsync_tool() or self.last_choice
+-end
+-
+-function engine_selector:act()
+-    self:close()
+-
+-    if self.selected == 1 then
+-        self.last_choice = 'ffsubsync'
+-    elseif self.selected == 2 then
+-        self.last_choice = 'alass'
+-    elseif self.selected == 3 then
+-        return
+-    end
+-
+-    track_selector:init()
+-end
+-
+-------------------------------------------------------------
+--- Track selector
+-
+-track_selector = ref_selector:new { }
+-
+-local function is_supported_format(track)
+-    local supported_format = true
+-    if track.external then
+-        local ext = get_extension(track['external-filename'])
+-        if ext ~= '.srt' and ext ~= '.ass' then
+-            supported_format = false
+-        end
+-    end
+-    return supported_format
+-end
+-
+-function track_selector:init()
+-    self.selected = 0
+-
+-    if ref_selector:get_ref() == 'audio' then
+-        return ref_selector:call_subsync()
+-    end
+-
+-    self.all_sub_tracks = get_loaded_tracks(ref_selector:get_ref())
+-    self.secondary_sid = mp.get_property_native('secondary-sid')
+-    self.tracks = {}
+-    self.items = {}
+-
+-    for _, track in ipairs(self.all_sub_tracks) do
+-        if (not track.selected or track.id == self.secondary_sid) and is_supported_format(track) then
+-            table.insert(self.tracks, track)
+-            table.insert(
+-                    self.items,
+-                    string.format(
+-                            "%s #%s - %s%s",
+-                            (track.external and 'External' or 'Internal'),
+-                            track['id'],
+-                            (track.lang or (track.title and track.title:gsub('^.*%.', '') or 'unknown')),
+-                            (track.selected and ' (active)' or '')
+-                    )
+-            )
+-        end
+-    end
+-
+-    if #self.items == 0 then
+-        notify("No supported subtitle tracks found.", "warn", 5)
+-        return
+-    end
+-
+-    table.insert(self.items, "Cancel")
+-    self:open()
+-end
+-
+-function track_selector:get_selected_track()
+-    if self.selected < 1 then
+-        return nil
+-    end
+-    return self.tracks[self.selected]
+-end
+-
+-function track_selector:act()
+-    self:close()
+-
+-    if self.selected == #self.items then
+-        return
+-    end
+-
+-    ref_selector:call_subsync()
+-end
+-
+-------------------------------------------------------------
+--- Initialize the addon
+-
+-local function init()
+-    for _, executable in pairs { 'ffmpeg', 'ffsubsync', 'alass' } do
+-        local config_key = executable .. '_path'
+-        config[config_key] = h.is_empty(config[config_key]) and h.find_executable(executable) or config[config_key]
+-    end
+-end
+-
+-------------------------------------------------------------
+--- Entry point
+-
+-init()
+-mp.add_key_binding("n", "autosubsync-menu", function() ref_selector:open() end)
++-- Usage: bind a key to script-binding autosubsync/autosubsync-menu, or send
++-- script-message-to autosubsync autosubsync-menu.
++local mp = require('mp')
++local utils = require('mp.utils')
++local mpopt = require('mp.options')
++local menu = require('menu')
++local sub = require('subtitle')
++local h = require('helpers')
++local ref_selector, engine_selector, track_selector
++
++local config = {
++    ffmpeg_path = '', ffsubsync_path = '', alass_path = '',
++    audio_subsync_tool = 'ask', altsub_subsync_tool = 'ask',
++    unload_old_sub = true,
++    -- Explicit opt-in only; replacement is staged and committed atomically.
++    overwrite_old_sub = false,
++    new_sub_directory = '',
++}
++mpopt.read_options(config, 'autosubsync')
++
++local session, serial = 0, 0
++local active_job, pending_dialog
++local temp_root = os.getenv('TMPDIR') or '/tmp'
++local function notify(message, level, duration)
++    mp.msg[level or 'info'](message)
++    mp.osd_message(message, duration or 3)
++end
++local function subprocess(args)
++    return mp.command_native {name = 'subprocess', playback_only = false,
++        capture_stdout = true, capture_stderr = true, args = args}
++end
++local function url_decode(path)
++    if path and path:match('^file:///') then
++        return path:sub(8):gsub('%%(%x%x)', function(hex) return string.char(tonumber(hex, 16)) end)
++    end
++    return path
++end
++local function local_file(path)
++    path = url_decode(path)
++    if not path or path:find('%z') or path:match('^%a[%w.+-]*:') then return end
++    local absolute = mp.command_native({'normalize-path', path})
++    return absolute and h.file_exists(absolute) and absolute or nil
++end
++local function get_loaded_tracks(track_type)
++    local result = {}
++    for _, track in ipairs(mp.get_property_native('track-list') or {}) do
++        if track.type == track_type then
++            if track.external then track['external-filename'] = url_decode(track['external-filename']) end
++            result[#result + 1] = track
++        end
++    end
++    return result
++end
++local function get_active_track(track_type)
++    for _, track in ipairs(get_loaded_tracks(track_type)) do
++        if track.selected and not (track_type == 'sub' and track.id == mp.get_property_native('secondary-sid')) then
++            return track
++        end
++    end
++end
++local function get_extension(path) return path and path:match('(%.[%w]+)$') end
++local function remove_extension(path) return path:gsub('%.[%w]+$', '') end
++local function tempfile_dir(parent)
++    local ret = subprocess {'/usr/bin/mktemp', '-d', utils.join_path(parent, '.mpv-autosync.XXXXXXXX')}
++    return ret and ret.status == 0 and ret.stdout:gsub('\n$', '') or nil
++end
++local function cleanup_job(job)
++    for _, path in ipairs(job.files) do os.remove(path) end
++    for i = #job.dirs, 1, -1 do os.remove(job.dirs[i]) end
++    if active_job == job then active_job = nil end
++end
++local function fail(job, message, result)
++    if result and result.stderr and result.stderr ~= '' then mp.msg.warn(result.stderr) end
++    cleanup_job(job)
++    if not job.cancelled then notify(message, 'error') end
++end
++local function cancel_job(silent)
++    pending_dialog = nil
++    local job = active_job
++    if job then
++        job.cancelled = true
++        active_job = nil
++        if job.request then mp.abort_async_command(job.request) else cleanup_job(job) end
++    end
++    if not silent then notify('已取消字幕同步') end
++end
++local function run(job, args, callback)
++    if job.cancelled then cleanup_job(job); return end
++    job.request = mp.command_native_async({name = 'subprocess', playback_only = false,
++        capture_stdout = true, capture_stderr = true, args = args}, function(ok, result)
++        job.request = nil
++        if job.cancelled then cleanup_job(job); return end
++        if not ok or not result or result.status ~= 0 then
++            return fail(job, '字幕处理失败，请查看控制台', result)
++        end
++        callback(result)
++    end)
++end
++local function read_file(path)
++    local file = io.open(path, 'rb')
++    if not file then return end
++    local data = file:read('*a')
++    file:close()
++    return data
++end
++local function output_file(job, source, suffix, ext)
++    local dir, basename = utils.split_path(source)
++    local overwrite = config.overwrite_old_sub and job.track.external
++    if overwrite then
++        -- Keep the input intact until the tool has succeeded, and refuse to replace
++        -- a subtitle edited by another process while synchronization was running.
++        job.original = read_file(source)
++        if not job.original then return end
++        job.overwrite = source
++    elseif config.new_sub_directory ~= '' then
++        dir = config.new_sub_directory
++        local ret = subprocess {'/bin/mkdir', '-p', dir}
++        if not ret or ret.status ~= 0 then return end
++    end
++    local stage = tempfile_dir(dir)
++    if not stage and not overwrite and config.new_sub_directory == '' then
++        dir = mp.command_native({'expand-path', '~~/files/subtitles'})
++        subprocess {'/bin/mkdir', '-p', dir}
++        stage = tempfile_dir(dir)
++    end
++    if not stage then return end
++    job.dirs[#job.dirs + 1] = stage
++    job.output = utils.join_path(stage, 'subtitles' .. ext)
++    job.files[#job.files + 1] = job.output
++    job.files[#job.files + 1] = utils.join_path(stage, 'ffsubsync.log')
++    job.stem, job.ext = utils.join_path(dir, remove_extension(basename) .. suffix), ext
++    return job.output
++end
++local function install(job)
++    if job.overwrite then
++        if read_file(job.overwrite) ~= job.original then
++            return fail(job, '原字幕已被修改，未覆盖原文件')
++        end
++        local ok, err = os.rename(job.output, job.overwrite)
++        if not ok then return fail(job, '无法保存同步字幕：' .. tostring(err)) end
++        return job.overwrite
++    end
++    local number, output = 1, job.stem .. job.ext
++    while true do
++        -- Hard-link publication fails atomically if the destination already exists.
++        local ret = subprocess {'/bin/link', job.output, output}
++        if ret and ret.status == 0 then return output end
++        if not utils.file_info(output) then return fail(job, '无法保存同步字幕', ret) end
++        number = number + 1
++        output = job.stem .. '_' .. number .. job.ext
++    end
++end
++local function finish(job)
++    local output = install(job)
++    if not output then return end
++    cleanup_job(job)
++    local track = get_active_track('sub')
++    if job.session ~= session or job.media ~= mp.get_property('path') or not track or track.id ~= job.track.id
++        or track['external-filename'] ~= job.track['external-filename']
++        or mp.get_property_number('sub-delay', 0) ~= job.delay then
++        return notify('字幕已保存，当前播放或字幕已变化，未自动载入：' .. output)
++    end
++    if job.overwrite then
++        if not mp.commandv('sub-reload', job.track.id) then return notify('已保存字幕，但无法重新载入', 'error') end
++        mp.set_property_number('sid', job.track.id)
++    else
++        if not mp.commandv('sub-add', output, 'select') then return notify('已保存字幕，但无法载入', 'error') end
++        if config.unload_old_sub then mp.commandv('sub-remove', job.track.id) end
++    end
++    mp.set_property_number('sub-delay', 0)
++    notify('已同步字幕：' .. output)
++end
++local function subtitle_file(job, track, callback)
++    if track.external then
++        local path = local_file(track['external-filename'])
++        if not path then return fail(job, '无法读取本地字幕') end
++        return callback(path)
++    end
++    local ext = ({subrip = 'srt', ass = 'ass', ssa = 'ass'})[track.codec]
++    local source, index = local_file(job.media), track['ff-index']
++    if not ext or not source or not index then return fail(job, '无法提取所选内封字幕') end
++    local dir = tempfile_dir(temp_root)
++    if not dir then return fail(job, '无法创建字幕暂存目录') end
++    local path = utils.join_path(dir, 'extracted.' .. ext)
++    job.dirs[#job.dirs + 1], job.files[#job.files + 1] = dir, path
++    run(job, {config.ffmpeg_path, '-nostdin', '-n', '-loglevel', 'error',
++        '-protocol_whitelist', 'file,crypto,data', '-i', source, '-map', '0:' .. index, '-c:s', 'copy', path},
++        function() callback(path) end)
++end
++local function start_job()
++    if active_job or pending_dialog then notify('已有字幕任务，请先取消当前任务', 'warn'); return end
++    local track = get_active_track('sub')
++    if not track then notify('没有选择主字幕轨道', 'error'); return end
++    local job = {session = session, media = mp.get_property('path'), track = track,
++        delay = mp.get_property_number('sub-delay', 0), files = {}, dirs = {}}
++    active_job = job
++    return job
++end
++local function sync_subtitles(reference)
++    local job = start_job()
++    if not job then return end
++    local engine = engine_selector:get_engine_name()
++    if engine ~= 'ffsubsync' and engine ~= 'alass' then return fail(job, '未知字幕同步工具') end
++    if h.is_path(config[engine .. '_path']) and not h.file_exists(config[engine .. '_path']) then
++        return fail(job, '找不到字幕同步工具：' .. engine)
++    end
++    local function synchronize(ref_path)
++        subtitle_file(job, job.track, function(path)
++            local ext = get_extension(path)
++            local source = job.track.external and path or local_file(job.media)
++            if not ext or not source or not output_file(job, source, '_retimed', ext) then
++                return fail(job, '没有可写的字幕导出目录')
++            end
++            local ffmpeg_dir = utils.split_path(config.ffmpeg_path)
++            local args
++            if engine == 'ffsubsync' then
++                args = {config.ffsubsync_path, ref_path, '-i', path, '-o', job.output,
++                    '--log-dir-path', job.dirs[#job.dirs]}
++                if ffmpeg_dir ~= '' then
++                    args[#args + 1], args[#args + 2] = '--ffmpeg-path', ffmpeg_dir
++                end
++                if not reference then
++                    local audio = get_active_track('audio')
++                    if audio and not audio.external and audio['ff-index'] then
++                        args[#args + 1], args[#args + 2] = '--reference-stream', '0:' .. audio['ff-index']
++                    end
++                end
++            else
++                local path_env = os.getenv('PATH') or '/usr/bin:/bin'
++                if ffmpeg_dir ~= '' then path_env = ffmpeg_dir .. ':' .. path_env end
++                args = {'/usr/bin/env', 'PATH=' .. path_env, config.alass_path, ref_path, path, job.output}
++            end
++            notify('正在同步字幕：' .. engine)
++            run(job, args, function() finish(job) end)
++        end)
++    end
++    if type(reference) == 'table' then
++        subtitle_file(job, reference, synchronize)
++    else
++        local path = local_file(reference or job.media)
++        if not path then return fail(job, '请选择本地音频、视频或字幕文件') end
++        synchronize(path)
++    end
++end
++local function sync_to_manual_offset()
++    local job = start_job()
++    if not job then return end
++    if job.delay == 0 then return fail(job, '没有手动调整时轴') end
++    local parser = ({ass = sub.ASS, ssa = sub.ASS, subrip = sub.SRT})[job.track.codec]
++    if not parser then return fail(job, '不支持的字幕格式') end
++    subtitle_file(job, job.track, function(path)
++        local ok, subtitle = pcall(parser.populate, parser, path)
++        if not ok then return fail(job, '无法解析字幕：' .. tostring(subtitle)) end
++        subtitle:shift_timing(job.delay)
++        local ext = get_extension(path)
++        local source = job.track.external and path or local_file(job.media)
++        if not ext or not source or not output_file(job, source, '_manual_timing', ext) then
++            return fail(job, '没有可写的字幕导出目录')
++        end
++        subtitle.filename = job.output
++        local saved, err = pcall(subtitle.save, subtitle)
++        if not saved then return fail(job, '保存字幕失败：' .. tostring(err)) end
++        finish(job)
++    end)
++end
++local function select_reference(kind)
++    if active_job or pending_dialog then return notify('已有字幕任务，请先取消当前任务', 'warn') end
++    serial = serial + 1
++    local track = get_active_track('sub')
++    if not track then return notify('没有选择主字幕轨道', 'error') end
++    pending_dialog = {token = tostring(serial), session = session, media = mp.get_property('path'),
++        sid = track.id, delay = mp.get_property_number('sub-delay', 0)}
++    local filter = kind == 'sub' and 'Subtitle|*.srt;*.ass;*.ssa' or
++        'Audio/Video|*.aac;*.ac3;*.aiff;*.flac;*.m4a;*.mka;*.mkv;*.mov;*.mp3;*.mp4;*.ogg;*.opus;*.wav;*.webm'
++    mp.commandv('script-message-to', 'open_dialog', 'select_files', mp.get_script_name(), filter, pending_dialog.token)
++end
++mp.register_script_message('select_files_reply', function(json, token)
++    local pending = pending_dialog
++    if not pending or token ~= pending.token then return end
++    pending_dialog = nil
++    if pending.session ~= session or pending.media ~= mp.get_property('path') then return end
++    local track = get_active_track('sub')
++    if not track or track.id ~= pending.sid or mp.get_property_number('sub-delay', 0) ~= pending.delay then return end
++    local paths = utils.parse_json(json)
++    if type(paths) == 'table' and type(paths[1]) == 'string' then sync_subtitles(paths[1]) end
++end)
++
++-- Preserve the keyboard-driven upstream menus and the configured external entry point.
++ref_selector = menu:new {
++    items = {'与音频同步', '与其他字幕同步', '保存当前时轴', '选择音频或视频参考文件…',
++        '选择字幕参考文件…', '取消当前任务', '退出'},
++    pos_x = 50, pos_y = 50, rect_width = 520,
++    text_color = 'fff5da', border_color = '2f1728', active_color = 'ff6b71', inactive_color = 'fff5da',
++}
++function ref_selector:get_keybindings()
++    return {
++        {key = 'h', fn = function() self:close() end},
++        {key = 'j', fn = function() self:down() end}, {key = 'k', fn = function() self:up() end},
++        {key = 'l', fn = function() self:act() end},
++        {key = 'down', fn = function() self:down() end}, {key = 'up', fn = function() self:up() end},
++        {key = 'Enter', fn = function() self:act() end}, {key = 'ESC', fn = function() self:close() end},
++        {key = 'n', fn = function() self:close() end},
++        {key = 'WHEEL_DOWN', fn = function() self:down() end}, {key = 'WHEEL_UP', fn = function() self:up() end},
++        {key = 'MBTN_LEFT', fn = function() self:act() end}, {key = 'MBTN_RIGHT', fn = function() self:close() end},
++    }
++end
++function ref_selector:new(o)
++    self.__index = self
++    return setmetatable(o or {}, self)
++end
++function ref_selector:get_ref()
++    return (self.selected == 1 or self.selected == 4) and 'audio' or 'sub'
++end
++function ref_selector:get_subsync_tool()
++    return self:get_ref() == 'audio' and config.audio_subsync_tool or config.altsub_subsync_tool
++end
++function ref_selector:act()
++    self:close()
++    if self.selected == 3 then return sync_to_manual_offset() end
++    if self.selected == 6 then return cancel_job() end
++    if self.selected == 7 then return end
++    engine_selector:init()
++end
++function ref_selector:open()
++    self.selected = 1
++    for _, val in ipairs(self:get_keybindings()) do
++        mp.add_forced_key_binding(val.key, 'autosubsync-' .. val.key, val.fn)
++    end
++    self:draw()
++end
++function ref_selector:close()
++    for _, val in ipairs(self:get_keybindings()) do mp.remove_key_binding('autosubsync-' .. val.key) end
++    self:erase()
++end
++engine_selector = ref_selector:new {items = {'ffsubsync', 'alass', '退出'}, last_choice = 'ffsubsync'}
++function engine_selector:init()
++    local engine = ref_selector:get_subsync_tool()
++    if h.is_empty(engine) or engine == 'ask' then self:open() else track_selector:init() end
++end
++function engine_selector:get_engine_name()
++    local engine = ref_selector:get_subsync_tool()
++    return not h.is_empty(engine) and engine ~= 'ask' and engine or self.last_choice
++end
++function engine_selector:act()
++    self:close()
++    if self.selected == 3 then return end
++    self.last_choice = self.items[self.selected]
++    track_selector:init()
++end
++track_selector = ref_selector:new {}
++local function is_supported_format(track)
++    if track.external then
++        local ext = (get_extension(track['external-filename']) or ''):lower()
++        return ext == '.srt' or ext == '.ass' or ext == '.ssa'
++    end
++    return track.codec == 'subrip' or track.codec == 'ass' or track.codec == 'ssa'
++end
++function track_selector:init()
++    if ref_selector.selected == 4 or ref_selector.selected == 5 then
++        return select_reference(ref_selector:get_ref())
++    end
++    if ref_selector:get_ref() == 'audio' then return sync_subtitles() end
++    self.tracks, self.items = {}, {}
++    local secondary_sid = mp.get_property_native('secondary-sid')
++    for _, track in ipairs(get_loaded_tracks('sub')) do
++        if (not track.selected or track.id == secondary_sid) and is_supported_format(track) then
++            self.tracks[#self.tracks + 1] = track
++            local title = track.lang or track.title or '未知'
++            title = title:gsub('\\', '\\e'):gsub('{', '\\{'):gsub('}', '\\}'):gsub('[\r\n]', ' ')
++            self.items[#self.items + 1] = string.format('%s #%s - %s%s', track.external and '外挂' or '内封',
++                track.id, title, track.id == secondary_sid and '（副字幕）' or '')
++        end
++    end
++    self.items[#self.items + 1] = '选择字幕参考文件…'
++    self.items[#self.items + 1] = '退出'
++    self:open()
++end
++function track_selector:act()
++    self:close()
++    if self.selected <= #self.tracks then return sync_subtitles(self.tracks[self.selected]) end
++    if self.selected == #self.tracks + 1 then select_reference('sub') end
++end
++local function open_menu()
++    if not mp.get_property_bool('idle-active') then ref_selector:open() end
++end
++for _, executable in ipairs {'ffmpeg', 'ffsubsync', 'alass'} do
++    local key = executable .. '_path'
++    config[key] = h.is_empty(config[key]) and h.find_executable(executable)
++        or mp.command_native({'expand-path', config[key]})
++end
++if config.new_sub_directory ~= '' then
++    config.new_sub_directory = mp.command_native({'expand-path', config.new_sub_directory})
++end
++mp.add_key_binding(nil, 'autosubsync-menu', open_menu)
++mp.register_script_message('autosubsync-menu', open_menu)
++mp.register_script_message('autosubsync-cancel', function() cancel_job() end)
++local function reset_session()
++    session = session + 1
++    cancel_job(true)
++    ref_selector:close()
++end
++mp.register_event('start-file', reset_session)
++mp.register_event('end-file', reset_session)
++mp.register_event('shutdown', function() cancel_job(true) end)
+diff --git a/scripts/autosubsync/main.lua b/scripts/autosubsync/main.lua
+index cfa116d..8d79a9c 100644
+--- a/scripts/autosubsync/main.lua
++++ b/scripts/autosubsync/main.lua
+@@ -1 +1 @@
+-require('autosubsync')
++require('autosubsync')
+diff --git a/scripts/autosubsync/menu.lua b/scripts/autosubsync/menu.lua
+index 7f20271..23a912f 100644
+--- a/scripts/autosubsync/menu.lua
++++ b/scripts/autosubsync/menu.lua
+@@ -1,107 +1,107 @@
+-------------------------------------------------------------
+--- Menu visuals
+-
+-local mp = require('mp')
+-local assdraw = require('mp.assdraw')
+-local Menu = assdraw.ass_new()
+-
+-function Menu:new(o)
+-    self.__index = self
+-    o = o or {}
+-    o.selected = o.selected or 1
+-    o.canvas_width = o.canvas_width or 1280
+-    o.canvas_height = o.canvas_height or 720
+-    o.pos_x = o.pos_x or 0
+-    o.pos_y = o.pos_y or 0
+-    o.rect_width = o.rect_width or 320
+-    o.rect_height = o.rect_height or 40
+-    o.active_color = o.active_color or 'ffffff'
+-    o.inactive_color = o.inactive_color or 'aaaaaa'
+-    o.border_color = o.border_color or '000000'
+-    o.text_color = o.text_color or 'ffffff'
+-
+-    return setmetatable(o, self)
+-end
+-
+-function Menu:set_position(x, y)
+-    self.pos_x = x
+-    self.pos_y = y
+-end
+-
+-function Menu:font_size(size)
+-    self:append(string.format([[{\fs%s}]], size))
+-end
+-
+-function Menu:set_text_color(code)
+-    self:append(string.format("{\\1c&H%s%s%s&\\1a&H05&}", code:sub(5, 6), code:sub(3, 4), code:sub(1, 2)))
+-end
+-
+-function Menu:set_border_color(code)
+-    self:append(string.format("{\\3c&H%s%s%s&}", code:sub(5, 6), code:sub(3, 4), code:sub(1, 2)))
+-end
+-
+-function Menu:apply_text_color()
+-    self:set_border_color(self.border_color)
+-    self:set_text_color(self.text_color)
+-end
+-
+-function Menu:apply_rect_color(i)
+-    self:set_border_color(self.border_color)
+-    if i == self.selected then
+-        self:set_text_color(self.active_color)
+-    else
+-        self:set_text_color(self.inactive_color)
+-    end
+-end
+-
+-function Menu:draw_text(i)
+-    local padding = 5
+-    local font_size = 25
+-
+-    self:new_event()
+-    self:pos(self.pos_x + padding, self.pos_y + self.rect_height * (i - 1) + padding)
+-    self:font_size(font_size)
+-    self:apply_text_color(i)
+-    self:append(self.items[i])
+-end
+-
+-function Menu:draw_item(i)
+-    self:new_event()
+-    self:pos(self.pos_x, self.pos_y)
+-    self:apply_rect_color(i)
+-    self:draw_start()
+-    self:rect_cw(0, 0 + (i - 1) * self.rect_height, self.rect_width, i * self.rect_height)
+-    self:draw_stop()
+-    self:draw_text(i)
+-end
+-
+-function Menu:draw()
+-    self.text = ''
+-    for i, _ in ipairs(self.items) do
+-        self:draw_item(i)
+-    end
+-
+-    mp.set_osd_ass(self.canvas_width, self.canvas_height, self.text)
+-end
+-
+-function Menu:erase()
+-    mp.set_osd_ass(self.canvas_width, self.canvas_height, '')
+-end
+-
+-function Menu:up()
+-    self.selected = self.selected - 1
+-    if self.selected == 0 then
+-        self.selected = #self.items
+-    end
+-    self:draw()
+-end
+-
+-function Menu:down()
+-    self.selected = self.selected + 1
+-    if self.selected > #self.items then
+-        self.selected = 1
+-    end
+-    self:draw()
+-end
+-
+-return Menu
++------------------------------------------------------------
++-- Menu visuals
++
++local mp = require('mp')
++local assdraw = require('mp.assdraw')
++local Menu = assdraw.ass_new()
++
++function Menu:new(o)
++    self.__index = self
++    o = o or {}
++    o.selected = o.selected or 1
++    o.canvas_width = o.canvas_width or 1280
++    o.canvas_height = o.canvas_height or 720
++    o.pos_x = o.pos_x or 0
++    o.pos_y = o.pos_y or 0
++    o.rect_width = o.rect_width or 320
++    o.rect_height = o.rect_height or 40
++    o.active_color = o.active_color or 'ffffff'
++    o.inactive_color = o.inactive_color or 'aaaaaa'
++    o.border_color = o.border_color or '000000'
++    o.text_color = o.text_color or 'ffffff'
++
++    return setmetatable(o, self)
++end
++
++function Menu:set_position(x, y)
++    self.pos_x = x
++    self.pos_y = y
++end
++
++function Menu:font_size(size)
++    self:append(string.format([[{\fs%s}]], size))
++end
++
++function Menu:set_text_color(code)
++    self:append(string.format("{\\1c&H%s%s%s&\\1a&H05&}", code:sub(5, 6), code:sub(3, 4), code:sub(1, 2)))
++end
++
++function Menu:set_border_color(code)
++    self:append(string.format("{\\3c&H%s%s%s&}", code:sub(5, 6), code:sub(3, 4), code:sub(1, 2)))
++end
++
++function Menu:apply_text_color()
++    self:set_border_color(self.border_color)
++    self:set_text_color(self.text_color)
++end
++
++function Menu:apply_rect_color(i)
++    self:set_border_color(self.border_color)
++    if i == self.selected then
++        self:set_text_color(self.active_color)
++    else
++        self:set_text_color(self.inactive_color)
++    end
++end
++
++function Menu:draw_text(i)
++    local padding = 5
++    local font_size = 25
++
++    self:new_event()
++    self:pos(self.pos_x + padding, self.pos_y + self.rect_height * (i - 1) + padding)
++    self:font_size(font_size)
++    self:apply_text_color(i)
++    self:append(self.items[i])
++end
++
++function Menu:draw_item(i)
++    self:new_event()
++    self:pos(self.pos_x, self.pos_y)
++    self:apply_rect_color(i)
++    self:draw_start()
++    self:rect_cw(0, 0 + (i - 1) * self.rect_height, self.rect_width, i * self.rect_height)
++    self:draw_stop()
++    self:draw_text(i)
++end
++
++function Menu:draw()
++    self.text = ''
++    for i, _ in ipairs(self.items) do
++        self:draw_item(i)
++    end
++
++    mp.set_osd_ass(self.canvas_width, self.canvas_height, self.text)
++end
++
++function Menu:erase()
++    mp.set_osd_ass(self.canvas_width, self.canvas_height, '')
++end
++
++function Menu:up()
++    self.selected = self.selected - 1
++    if self.selected == 0 then
++        self.selected = #self.items
++    end
++    self:draw()
++end
++
++function Menu:down()
++    self.selected = self.selected + 1
++    if self.selected > #self.items then
++        self.selected = 1
++    end
++    self:draw()
++end
++
++return Menu
+diff --git a/scripts/autosubsync/subtitle.lua b/scripts/autosubsync/subtitle.lua
+index 95d4059..5fcb3d5 100644
+--- a/scripts/autosubsync/subtitle.lua
++++ b/scripts/autosubsync/subtitle.lua
+@@ -1,276 +1,278 @@
+-local P = {}
+-
+-local TimeStamp = {}
+-local TimeStamp_mt = { __index = TimeStamp }
+-function TimeStamp:new(hours, minutes, seconds)
+-    local new = {}
+-    new.hours = hours
+-    new.minutes = minutes
+-    new.seconds = seconds
+-    return setmetatable(new, TimeStamp_mt)
+-end
+-
+-function TimeStamp.toTimeStamp(seconds)
+-    local diff, h, m, s = seconds, 0, 0, 0
+-    h = math.floor(diff / 3600)
+-    diff = diff - (h * 3600)
+-    m = math.floor(diff / 60)
+-    diff = diff - (m * 60)
+-    s = diff
+-    return TimeStamp:new(h, m, s)
+-end
+-
+-function TimeStamp:toSeconds()
+-    return (3600 * self.hours) + (60 * self.minutes) + self.seconds
+-end
+-
+-function TimeStamp:adjustTime(seconds)
+-    return self.toTimeStamp(self:toSeconds() + seconds)
+-end
+-
+-function TimeStamp:toString(decimal_symbol)
+-    local seconds_fmt = string.format("%06.3f", self.seconds):gsub("%.", decimal_symbol)
+-    return string.format("%02d:%02d:%s", self.hours, self.minutes, seconds_fmt)
+-end
+-
+-function TimeStamp.to_seconds(seconds, milliseconds)
+-    return tonumber(string.format("%s.%s", seconds, milliseconds))
+-end
+-
+-local AbstractSubtitle = {}
+-local AbstractSubtitle_mt = { __index = AbstractSubtitle }
+-
+-function AbstractSubtitle:create()
+-    local new = {}
+-    return setmetatable(new, AbstractSubtitle_mt)
+-end
+-
+-function AbstractSubtitle:save()
+-    print(string.format("Writing '%s' to file..", self.filename))
+-    local f = io.open(self.filename, 'w')
+-    f:write(self:toString())
+-    f:close()
+-end
+-
+--- strip Byte Order Mark from file, if it's present
+-function AbstractSubtitle:sanitize(line)
+-    local bom_table = { 0xEF, 0xBB, 0xBF } -- TODO maybe add other ones (like UTF-16)
+-    local function has_bom()
+-        for i = 1, #bom_table do
+-            if i > #line then return false end
+-            local ch, byte = line:sub(i, i), line:byte(i, i)
+-            if byte ~= bom_table[i] then return false end
+-        end
+-        return true
+-    end
+-    return has_bom() and string.sub(line, #bom_table + 1) or line
+-end
+-
+-local function trim(s)
+-    return s:match "^%s*(.-)%s*$"
+-end
+-
+-function AbstractSubtitle:parse_file(filename)
+-    local lines = {}
+-    for line in io.lines(filename) do
+-        if #lines == 0 then line = self:sanitize(line) end
+-        line = line:gsub('\r\n?', '') -- make sure there's no carriage return
+-        line = trim(line)
+-        table.insert(lines, line)
+-    end
+-    return lines
+-end
+-
+-function AbstractSubtitle:shift_timing(diff_seconds)
+-    for _, entry in pairs(self.entries) do
+-        if self.valid_entry(entry) then
+-            entry.start_time = entry.start_time:adjustTime(diff_seconds)
+-            entry.end_time = entry.end_time:adjustTime(diff_seconds)
+-        end
+-    end
+-end
+-
+-function AbstractSubtitle.valid_entry(entry)
+-    return entry ~= nil
+-end
+-
+-local function inheritsFrom (baseClass)
+-    local new_class = {}
+-    local class_mt = { __index = new_class }
+-
+-    function new_class:create(filename)
+-        local instance = {
+-            filename = filename,
+-            language = nil,
+-            header = nil, -- will be empty for srt, some stuff for ass
+-            entries = {} -- list of entries
+-        }
+-        setmetatable(instance, class_mt)
+-        return instance
+-    end
+-
+-    if baseClass then
+-        setmetatable(new_class, { __index = baseClass })
+-    end
+-    return new_class
+-end
+-
+-local SRT = inheritsFrom(AbstractSubtitle)
+-function SRT.entry()
+-    return { index = nil, start_time = nil, end_time = nil, text = {} }
+-end
+-
+-function SRT:populate(filename)
+-    local timestamp_fmt = "^(%d+):(%d+):(%d+),(%d+) %-%-> (%d+):(%d+):(%d+),(%d+)$"
+-    local function parse_timestamp(timestamp)
+-        local function to_seconds(seconds, milliseconds)
+-            return tonumber(string.format("%s.%s", seconds, milliseconds))
+-        end
+-        local _, _, from_h, from_m, from_s, from_ms, to_h, to_m, to_s, to_ms = timestamp:find(timestamp_fmt)
+-        return TimeStamp:new(from_h, from_m, to_seconds(from_s, from_ms)), TimeStamp:new(to_h, to_m, to_seconds(to_s, to_ms))
+-    end
+-
+-    local new = self:create(filename)
+-    local entry = self.entry()
+-    local f_idx, idx = 1, 1
+-    for _, line in pairs(self:parse_file(filename)) do
+-        if idx == 1 and #line > 0 then
+-            assert(line:match("^%d+$"), string.format("SRT FORMAT ERROR (line %d): expected a number but got '%s'", f_idx, line))
+-            entry.index = line
+-        elseif idx == 2 then
+-            assert(line:match("^%d+:%d+:%d+,%d+ %-%-> %d+:%d+:%d+,%d+$"), string.format("SRT FORMAT ERROR (line %d): expected a timecode string but got '%s'", f_idx, line))
+-            local t_start, t_end = parse_timestamp(line)
+-            entry.start_time, entry.end_time = t_start, t_end
+-        else
+-            if #line == 0 then
+-                -- end of text
+-                if entry.index ~= nil then
+-                    table.insert(new.entries, entry)
+-                end
+-                entry = SRT.entry()
+-                idx = 0
+-            else
+-                table.insert(entry.text, line)
+-            end
+-        end
+-        idx = idx + 1
+-        f_idx = f_idx + 1
+-    end
+-    return new
+-end
+-
+-function SRT:toString()
+-    local stringbuilder = {}
+-    local function append(s)
+-        table.insert(stringbuilder, s)
+-    end
+-    for _, entry in pairs(self.entries) do
+-        append(entry.index)
+-        local timestamp_string = string.format("%s --> %s", entry.start_time:toString(","), entry.end_time:toString(","))
+-        append(timestamp_string)
+-        if type(entry.text) == 'table' then
+-            append(table.concat(entry.text, "\n"))
+-        else append(entry.text) end
+-        append('')
+-    end
+-    return table.concat(stringbuilder, '\n')
+-end
+-
+-local ASS = inheritsFrom(AbstractSubtitle)
+-ASS.header_mapper = { ["Start"] = "start_time", ["End"] = "end_time" }
+-
+-function ASS.valid_entry(entry)
+-    return entry['type'] ~= nil
+-end
+-
+-function ASS:toString()
+-    local stringbuilder = {}
+-    local function append(s) table.insert(stringbuilder, s) end
+-    append(self.header)
+-    append('[Events]')
+-    for i = 1, #self.entries do
+-        if i == 1 then
+-            -- stringbuilder for events header
+-            local event_sb = {};
+-            for _, v in pairs(self.event_header) do table.insert(event_sb, v) end
+-            append(string.format("Format: %s", table.concat(event_sb, ", ")))
+-        end
+-        local entry = self.entries[i]
+-        local entry_sb = {}
+-        for _, col in pairs(self.event_header) do
+-            local value = entry[col]
+-            local timestamp_entry_column = self.header_mapper[col]
+-            if timestamp_entry_column then
+-                value = entry[timestamp_entry_column]:toString(".")
+-            end
+-            table.insert(entry_sb, value)
+-        end
+-        append(string.format("%s: %s", entry['type'], table.concat(entry_sb, ",")))
+-    end
+-    return table.concat(stringbuilder, '\n')
+-end
+-
+-function ASS:populate(filename, language)
+-    local header, events, parser = {}, {}, nil
+-    for _, line in pairs(self:parse_file(filename)) do
+-        local _, _, event = string.find(line, "^%[([^%]]+)%]%s*$")
+-        if event then
+-            if event == "Events" then
+-                parser = function(x) table.insert(events, x) end
+-            else
+-                parser = function(x) table.insert(header, x) end
+-                parser(line)
+-            end
+-        else
+-            parser(line)
+-        end
+-    end
+-    -- create subtitle instance
+-    local ev_regex = "^(%a+):%s(.+)$"
+-    local function parse_event(header_columns, ev)
+-        local function create_timestamp(timestamp_str)
+-            local timestamp_fmt = "^(%d+):(%d+):(%d+).(%d+)"
+-            local _, _, h, m, s, ms = timestamp_str:find(timestamp_fmt)
+-            return TimeStamp:new(h, m, TimeStamp.to_seconds(s, ms))
+-        end
+-        local new_event = {}
+-        local _, _, ev_type, ev_values = string.find(ev, ev_regex)
+-        new_event['type'] = ev_type
+-        -- skipping last column, since that's the text, which can contain commas
+-        local last_idx = 0;
+-        for i = 1, #header_columns - 1 do
+-            local col = header_columns[i]
+-            local idx = string.find(ev_values, ",", last_idx + 1)
+-            local val = ev_values:sub(last_idx + 1, idx - 1)
+-            local timestamp_entry_column = self.header_mapper[col]
+-            if timestamp_entry_column then
+-                new_event[timestamp_entry_column] = create_timestamp(val)
+-            else
+-                new_event[col] = val
+-            end
+-            last_idx = idx
+-        end
+-        new_event[header_columns[#header_columns]] = ev_values:sub(last_idx + 1)
+-        return new_event
+-    end
+-
+-    local sub = self:create(filename)
+-    sub.header = table.concat(header, "\n")
+-    sub.language = language
+-    -- remove and process first entry in events, which is a header
+-    local _, _, colstring = string.find(table.remove(events, 1), "^%a+:%s(.+)$")
+-    local columns = {};
+-    for i in colstring:gmatch("[^%,%s]+") do table.insert(columns, i) end
+-    sub.event_header = columns
+-    for _, event in pairs(events) do
+-        if #event > 0 then
+-            table.insert(sub.entries, parse_event(columns, event))
+-        end
+-    end
+-    return sub
+-end
+-
+-P.AbstractSubtitle = AbstractSubtitle
+-P.ASS = ASS
+-P.SRT = SRT
+-return P
++local P = {}
++
++local TimeStamp = {}
++local TimeStamp_mt = { __index = TimeStamp }
++function TimeStamp:new(hours, minutes, seconds)
++    local new = {}
++    new.hours = hours
++    new.minutes = minutes
++    new.seconds = seconds
++    return setmetatable(new, TimeStamp_mt)
++end
++
++function TimeStamp.toTimeStamp(seconds)
++    local diff, h, m, s = seconds, 0, 0, 0
++    h = math.floor(diff / 3600)
++    diff = diff - (h * 3600)
++    m = math.floor(diff / 60)
++    diff = diff - (m * 60)
++    s = diff
++    return TimeStamp:new(h, m, s)
++end
++
++function TimeStamp:toSeconds()
++    return (3600 * self.hours) + (60 * self.minutes) + self.seconds
++end
++
++function TimeStamp:adjustTime(seconds)
++    return self.toTimeStamp(self:toSeconds() + seconds)
++end
++
++function TimeStamp:toString(decimal_symbol)
++    local seconds_fmt = string.format("%06.3f", self.seconds):gsub("%.", decimal_symbol)
++    return string.format("%02d:%02d:%s", self.hours, self.minutes, seconds_fmt)
++end
++
++function TimeStamp.to_seconds(seconds, milliseconds)
++    return tonumber(string.format("%s.%s", seconds, milliseconds))
++end
++
++local AbstractSubtitle = {}
++local AbstractSubtitle_mt = { __index = AbstractSubtitle }
++
++function AbstractSubtitle:create()
++    local new = {}
++    return setmetatable(new, AbstractSubtitle_mt)
++end
++
++function AbstractSubtitle:save()
++    print(string.format("Writing '%s' to file..", self.filename))
++    local f = assert(io.open(self.filename, 'w'))
++    local written, err = f:write(self:toString())
++    local closed, close_err = f:close()
++    assert(written, err)
++    assert(closed, close_err)
++end
++
++-- strip Byte Order Mark from file, if it's present
++function AbstractSubtitle:sanitize(line)
++    local bom_table = { 0xEF, 0xBB, 0xBF } -- TODO maybe add other ones (like UTF-16)
++    local function has_bom()
++        for i = 1, #bom_table do
++            if i > #line then return false end
++            local ch, byte = line:sub(i, i), line:byte(i, i)
++            if byte ~= bom_table[i] then return false end
++        end
++        return true
++    end
++    return has_bom() and string.sub(line, #bom_table + 1) or line
++end
++
++local function trim(s)
++    return s:match "^%s*(.-)%s*$"
++end
++
++function AbstractSubtitle:parse_file(filename)
++    local lines = {}
++    for raw in io.lines(filename) do
++        local line = #lines == 0 and self:sanitize(raw) or raw
++        line = trim(line:gsub('\r$', ''))
++        table.insert(lines, line)
++    end
++    return lines
++end
++
++function AbstractSubtitle:shift_timing(diff_seconds)
++    for _, entry in pairs(self.entries) do
++        if self.valid_entry(entry) then
++            entry.start_time = entry.start_time:adjustTime(diff_seconds)
++            entry.end_time = entry.end_time:adjustTime(diff_seconds)
++        end
++    end
++end
++
++function AbstractSubtitle.valid_entry(entry)
++    return entry ~= nil
++end
++
++local function inheritsFrom (baseClass)
++    local new_class = {}
++    local class_mt = { __index = new_class }
++
++    function new_class:create(filename)
++        local instance = {
++            filename = filename,
++            language = nil,
++            header = nil, -- will be empty for srt, some stuff for ass
++            entries = {} -- list of entries
++        }
++        setmetatable(instance, class_mt)
++        return instance
++    end
++
++    if baseClass then
++        setmetatable(new_class, { __index = baseClass })
++    end
++    return new_class
++end
++
++local SRT = inheritsFrom(AbstractSubtitle)
++function SRT.entry()
++    return { index = nil, start_time = nil, end_time = nil, text = {} }
++end
++
++function SRT:populate(filename)
++    local timestamp_fmt = "^(%d+):(%d+):(%d+),(%d+) %-%-> (%d+):(%d+):(%d+),(%d+)$"
++    local function parse_timestamp(timestamp)
++        local function to_seconds(seconds, milliseconds)
++            return tonumber(string.format("%s.%s", seconds, milliseconds))
++        end
++        local _, _, from_h, from_m, from_s, from_ms, to_h, to_m, to_s, to_ms = timestamp:find(timestamp_fmt)
++        return TimeStamp:new(from_h, from_m, to_seconds(from_s, from_ms)), TimeStamp:new(to_h, to_m, to_seconds(to_s, to_ms))
++    end
++
++    local new = self:create(filename)
++    local entry = self.entry()
++    local f_idx, idx = 1, 1
++    for _, line in pairs(self:parse_file(filename)) do
++        if idx == 1 and #line > 0 then
++            assert(line:match("^%d+$"), string.format("SRT FORMAT ERROR (line %d): expected a number but got '%s'", f_idx, line))
++            entry.index = line
++        elseif idx == 2 then
++            assert(line:match("^%d+:%d+:%d+,%d+ %-%-> %d+:%d+:%d+,%d+$"), string.format("SRT FORMAT ERROR (line %d): expected a timecode string but got '%s'", f_idx, line))
++            local t_start, t_end = parse_timestamp(line)
++            entry.start_time, entry.end_time = t_start, t_end
++        else
++            if #line == 0 then
++                -- end of text
++                if entry.index ~= nil then
++                    table.insert(new.entries, entry)
++                end
++                entry = SRT.entry()
++                idx = 0
++            else
++                table.insert(entry.text, line)
++            end
++        end
++        idx = idx + 1
++        f_idx = f_idx + 1
++    end
++    if entry.index and entry.start_time then table.insert(new.entries, entry) end
++    return new
++end
++
++function SRT:toString()
++    local stringbuilder = {}
++    local function append(s)
++        table.insert(stringbuilder, s)
++    end
++    for _, entry in pairs(self.entries) do
++        append(entry.index)
++        local timestamp_string = string.format("%s --> %s", entry.start_time:toString(","), entry.end_time:toString(","))
++        append(timestamp_string)
++        if type(entry.text) == 'table' then
++            append(table.concat(entry.text, "\n"))
++        else append(entry.text) end
++        append('')
++    end
++    return table.concat(stringbuilder, '\n')
++end
++
++local ASS = inheritsFrom(AbstractSubtitle)
++ASS.header_mapper = { ["Start"] = "start_time", ["End"] = "end_time" }
++
++function ASS.valid_entry(entry)
++    return entry['type'] ~= nil
++end
++
++function ASS:toString()
++    local stringbuilder = {}
++    local function append(s) table.insert(stringbuilder, s) end
++    append(self.header)
++    append('[Events]')
++    for i = 1, #self.entries do
++        if i == 1 then
++            -- stringbuilder for events header
++            local event_sb = {};
++            for _, v in pairs(self.event_header) do table.insert(event_sb, v) end
++            append(string.format("Format: %s", table.concat(event_sb, ", ")))
++        end
++        local entry = self.entries[i]
++        local entry_sb = {}
++        for _, col in pairs(self.event_header) do
++            local value = entry[col]
++            local timestamp_entry_column = self.header_mapper[col]
++            if timestamp_entry_column then
++                value = entry[timestamp_entry_column]:toString(".")
++            end
++            table.insert(entry_sb, value)
++        end
++        append(string.format("%s: %s", entry['type'], table.concat(entry_sb, ",")))
++    end
++    return table.concat(stringbuilder, '\n')
++end
++
++function ASS:populate(filename, language)
++    local header, events, parser = {}, {}, nil
++    for _, line in pairs(self:parse_file(filename)) do
++        local _, _, event = string.find(line, "^%[([^%]]+)%]%s*$")
++        if event then
++            if event == "Events" then
++                parser = function(x) table.insert(events, x) end
++            else
++                parser = function(x) table.insert(header, x) end
++                parser(line)
++            end
++        else
++            parser(line)
++        end
++    end
++    -- create subtitle instance
++    local ev_regex = "^(%a+):%s(.+)$"
++    local function parse_event(header_columns, ev)
++        local function create_timestamp(timestamp_str)
++            local timestamp_fmt = "^(%d+):(%d+):(%d+).(%d+)"
++            local _, _, h, m, s, ms = timestamp_str:find(timestamp_fmt)
++            return TimeStamp:new(h, m, TimeStamp.to_seconds(s, ms))
++        end
++        local new_event = {}
++        local _, _, ev_type, ev_values = string.find(ev, ev_regex)
++        new_event['type'] = ev_type
++        -- skipping last column, since that's the text, which can contain commas
++        local last_idx = 0;
++        for i = 1, #header_columns - 1 do
++            local col = header_columns[i]
++            local idx = string.find(ev_values, ",", last_idx + 1)
++            local val = ev_values:sub(last_idx + 1, idx - 1)
++            local timestamp_entry_column = self.header_mapper[col]
++            if timestamp_entry_column then
++                new_event[timestamp_entry_column] = create_timestamp(val)
++            else
++                new_event[col] = val
++            end
++            last_idx = idx
++        end
++        new_event[header_columns[#header_columns]] = ev_values:sub(last_idx + 1)
++        return new_event
++    end
++
++    local sub = self:create(filename)
++    sub.header = table.concat(header, "\n")
++    sub.language = language
++    -- remove and process first entry in events, which is a header
++    local _, _, colstring = string.find(table.remove(events, 1), "^%a+:%s(.+)$")
++    local columns = {};
++    for i in colstring:gmatch("[^%,%s]+") do table.insert(columns, i) end
++    sub.event_header = columns
++    for _, event in pairs(events) do
++        if #event > 0 then
++            table.insert(sub.entries, parse_event(columns, event))
++        end
++    end
++    return sub
++end
++
++P.AbstractSubtitle = AbstractSubtitle
++P.ASS = ASS
++P.SRT = SRT
++return P

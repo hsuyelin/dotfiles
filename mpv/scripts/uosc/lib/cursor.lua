@@ -5,6 +5,7 @@ local cursor = {
 	y = math.huge,
 	hidden = true,
 	disabled = false,
+	disablers = {}, -- List of ids. When not empty, the cursor handling is disabled.
 	distance = 0, -- Distance traveled during current move. Reset by `cursor.distance_reset_timer`.
 	last_hover = false, -- Stores `mouse.hover` boolean of the last mouse event for enter/leave detection.
 	-- Event handlers that are only fired on zones defined during render loop.
@@ -392,6 +393,32 @@ function cursor:direction_to_rectangle_distance(rect)
 	return get_ray_to_rectangle_distance(self.x, self.y, end_x, end_y, rect)
 end
 
+---@param id string
+function cursor:register_disabler(id)
+	if itable_index_of(self.disablers, id) then return end
+	self.disablers[#self.disablers + 1] = id
+	if not self.disabled then
+		self.disabled = true
+		-- Release drag listeners only; no zone activation or input.conf event forwarding.
+		for i = #self.handlers.primary_up, 1, -1 do self.handlers.primary_up[i]() end
+		for event in pairs(self.last_events) do self.last_events[event] = nil end
+		self:leave()
+		self:decide_keybinds()
+	end
+end
+
+---@param id string
+function cursor:unregister_disabler(id)
+	local index = itable_index_of(self.disablers, id)
+	if index then table.remove(self.disablers, index) end
+	if #self.disablers == 0 and self.disabled then
+		self.disabled = false
+		local mouse = mp.get_property_native('mouse-pos')
+		if mouse and mouse.hover then self:move(mouse.x, mouse.y) end
+		self:decide_keybinds()
+	end
+end
+
 ---@param event string
 ---@param shortcut Shortcut
 ---@param cb? fun(shortcut: Shortcut)
@@ -455,26 +482,18 @@ mp.set_key_bindings({
 	{'wheel_down', cursor:create_handler('wheel_down', create_shortcut('wheel_down'))},
 }, 'wheel', 'force')
 
--- Avoid stealing mouse bindings from mpv's own OSD menus or the bookmark grid.
-local open_overlays = {}
-for _, property in ipairs({
-	'user-data/mpv/context-menu/open',
-	'user-data/mpv/console/open',
-	'user-data/visual_bookmark/open',
-}) do
-	mp.observe_property(property, 'bool', function(name, value)
-		open_overlays[name] = value or nil
-		local disabled = next(open_overlays) ~= nil
-		if cursor.disabled == disabled then return end
-		cursor.disabled = disabled
-		if disabled then
-			cursor:trigger('primary_up')
-			cursor:leave()
-		else
-			handle_mouse_pos(nil, mp.get_property_native('mouse-pos'))
-		end
-		cursor:decide_keybinds()
-	end)
-end
+-- Monitor mpv UI's and disable uosc's cursor handling when any are open
+mp.observe_property('user-data/mpv/context-menu/open', 'bool', function(_, value)
+	if value == true then cursor:register_disabler('context-menu')
+	else cursor:unregister_disabler('context-menu') end
+end)
+mp.observe_property('user-data/mpv/console/open', 'bool', function(_, value)
+	if value == true then cursor:register_disabler('console')
+	else cursor:unregister_disabler('console') end
+end)
+mp.observe_property('user-data/visual_bookmark/open', 'bool', function(_, value)
+	if value == true then cursor:register_disabler('visual-bookmark')
+	else cursor:unregister_disabler('visual-bookmark') end
+end)
 
 return cursor

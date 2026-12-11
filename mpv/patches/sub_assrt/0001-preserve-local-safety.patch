@@ -1,0 +1,335 @@
+Subject: Preserve local sub_assrt safety and integration
+
+Preserve existing URL/title handling, response validation, asynchronous restricted-protocol downloads, private staging and no-clobber installation, playlist identity checks, shutdown cleanup, and uosc menu behavior. Public search/download messages invoke private functions; no public replacement hook exposes their transport, staging, or completion rules.
+
+diff --git a/scripts/sub-assrt.lua b/scripts/sub-assrt.lua
+--- a/scripts/sub-assrt.lua
++++ b/scripts/sub-assrt.lua
+@@ -26,7 +26,6 @@
+ local ASSRT_SEARCH_API = (o.use_https and "https" or "http") .. "://api.assrt.net/v1/sub/search"
+ local ASSRT_DETAIL_API = (o.use_https and "https" or "http") .. "://api.assrt.net/v1/sub/detail"
+ 
+-local TEMP_DIR = os.getenv("TEMP") or "/tmp"
+ local cache = {}
+ 
+ local function is_protocol(path)
+@@ -54,13 +53,12 @@
+         if str:find('://localhost:?') then
+             str = str:gsub('^.*/', '')
+         end
+-        str = str:gsub("%?.+", ""):gsub("%+", " ")
+-        local last_pos = str:match('.*[\\/:%?]()')
+-        if last_pos then
+-            str = str:sub(last_pos)
+-        end
+-    end
+-    return str
++        str = str:gsub('%?.+', '')
++              :gsub('%+', ' ')
++        return str
++    else
++        return
++    end
+ end
+ 
+ local function is_compressed_file(filename)
+@@ -76,11 +74,8 @@
+         tbz2 = true,
+     }
+ 
+-    local ext = filename:match("%.([%w]+)$"):lower()
+-    if ext then
+-        return ext_map[ext] or false
+-    end
+-    return false
++    local ext = type(filename) == 'string' and filename:match('%.([%w]+)$')
++    return ext and ext_map[ext:lower()] or false
+ end
+ 
+ local function http_request(url)
+@@ -101,20 +96,18 @@
+     end
+ 
+     local res = mp.command_native({ name = "subprocess", capture_stdout = true, capture_stderr = true, args = cmd })
+-    if res.status == 0 then
+-        return utils.parse_json(res.stdout)
++    if res and res.status == 0 then
++        local data = utils.parse_json(res.stdout)
++        if type(data) == 'table' then return data end
+     else
+-        msg.error("HTTP request failed: " .. res.stderr)
++        msg.error('Subtitle API request failed: ' .. tostring(res and res.status))
+         return nil
+     end
+ end
+ 
+-local function file_exists(path)
+-    if path then
+-        local meta = utils.file_info(path)
+-        return meta and meta.is_file
+-    end
+-    return false
++local function run_file_command(args)
++    return mp.command_native({name = 'subprocess', playback_only = false,
++        capture_stdout = true, capture_stderr = true, args = args})
+ end
+ 
+ local function alphanumsort(a, b)
+@@ -153,7 +146,7 @@
+ end
+ 
+ local function check_sub(sub_file)
+-    local tracks = mp.get_property_native("track-list")
++    local tracks = mp.get_property_native('track-list', {})
+     local _, sub_title = utils.split_path(sub_file)
+     for _, track in ipairs(tracks) do
+         if track["type"] == "sub" and track["title"] == sub_title then
+@@ -306,30 +299,60 @@
+     return title
+ end
+ 
+-local function is_writable(path)
+-    local file = io.open(path, "w")
+-    if file then
+-        file:close()
+-        os.remove(path)
+-        return true
+-    end
+-    return false
++local pending_download
++local function clear_download(job)
++    os.remove(job.path)
++    os.remove(job.dir)
++    pending_download = nil
++end
++mp.register_event('shutdown', function()
++    if not pending_download then return end
++    mp.abort_async_command(pending_download.command)
++    clear_download(pending_download)
++end)
++
++local function stage_in(dir)
++    local res = run_file_command({'mktemp', '-d', utils.join_path(dir, '.mpv-assrt.XXXXXXXX')})
++    if res and res.status == 0 then return res.stdout:gsub('[\r\n]+$', '') end
++end
++
++local function install_subtitle(temp_path, dir, stem, ext)
++    local index = 1
++    while true do
++        local suffix = index == 1 and '' or '.' .. index
++        local dest = utils.join_path(dir, stem .. suffix .. '.' .. ext)
++        local res = run_file_command({'link', temp_path, dest})
++        if res and res.status == 0 then return dest end
++        if not utils.file_info(dest) then return nil end
++        index = index + 1
++    end
+ end
+ 
+ local function download_file(url, fname)
+-    local path = mp.get_property("path")
+-    local filename = mp.get_property("filename/no-ext")
+-    local ext = fname:match('%.([^%.]+)$'):lower()
+-
+-    if is_protocol(path) then
+-        sub_path = utils.join_path(TEMP_DIR, fname)
+-    else
+-        local dir = utils.split_path(normalize(path))
+-        sub_path = utils.join_path(dir, filename .. ".assrt." .. ext)
+-        if not is_writable(sub_path) then
+-            sub_path = utils.join_path(TEMP_DIR, fname)
+-        end
+-    end
++    if pending_download then return end
++    local path = mp.get_property('path')
++    local filename = mp.get_property('filename/no-ext')
++    local ext = type(fname) == 'string' and fname:match('%.([%w]+)$')
++    if not path or not filename or not ext or #ext > 8 or is_compressed_file(fname)
++        or type(url) ~= 'string' or not url:match('^https?://') then
++        mp.osd_message('没有可下载的字幕文件')
++        return
++    end
++
++    local dir = not is_protocol(path) and utils.split_path(normalize(path))
++    local staging = dir and stage_in(dir)
++    if not staging then
++        dir = mp.command_native({'expand-path', '~~home/subtitles'})
++        run_file_command({'mkdir', '-p', dir})
++        staging = stage_in(dir)
++    end
++    if not staging then
++        mp.osd_message('无法创建字幕下载目录')
++        return
++    end
++    local entry_id = mp.get_property_number('playlist/current/id')
++    local stem = filename:gsub('[/%c]', '_') .. '.assrt'
++    local temp_path = utils.join_path(staging, 'download')
+ 
+     local message = "正在下载字幕..."
+     local type = "download_subtitle"
+@@ -341,37 +364,39 @@
+         mp.osd_message(message)
+     end
+ 
+-    local cmd = {"curl", "-s", "--user-agent", "mpv", "-o", sub_path, url}
+-    if o.proxy ~= "" then
+-        table.insert(cmd, '-x')
+-        table.insert(cmd, o.proxy)
+-    end
+-    local res = mp.command_native({ name = "subprocess", capture_stdout = true, capture_stderr = true, args = cmd })
+-    if res.status == 0 then
+-        if file_exists(sub_path) then
+-            append_sub(sub_path)
+-            local message = "字幕下载完成, 已载入"
+-            if uosc_available then
+-                update_menu_uosc(type, title, message, footnote)
+-                -- 下载完字幕1.5秒后关闭面板
+-                mp.add_timeout(1.5, function()
+-                    mp.commandv("script-message-to", "uosc", "close-menu", "download_subtitle")
+-                end)
+-            else
+-                mp.osd_message(message, 3)
++    local cmd = {'curl', '--fail', '--silent', '--show-error', '--location', '--max-redirs', '5',
++        '--connect-timeout', '10', '--max-time', '30', '--proto', '=http,https', '--proto-redir', '=http,https',
++        '--user-agent', 'mpv', '-o', temp_path}
++    if o.proxy ~= '' then
++        cmd[#cmd + 1] = '-x'
++        cmd[#cmd + 1] = o.proxy
++    end
++    cmd[#cmd + 1], cmd[#cmd + 2] = '--', url
++    local job = {path = temp_path, dir = staging}
++    pending_download = job
++    job.command = mp.command_native_async({name = 'subprocess', playback_only = false, capture_stderr = true, args = cmd}, function(ok, res)
++        if pending_download ~= job then return end
++        local info = ok and res and res.status == 0 and utils.file_info(temp_path)
++        local dest = info and info.is_file and info.size > 0 and install_subtitle(temp_path, dir, stem, ext:lower())
++        clear_download(job)
++        if entry_id ~= mp.get_property_number('playlist/current/id') or path ~= mp.get_property('path') then return end
++        local result
++        if dest then
++            append_sub(dest)
++            result = '字幕下载完成, 已载入'
++        else
++            result = '字幕下载失败，查看控制台获取更多信息'
++            msg.warn('Subtitle download failed: ' .. tostring(res and res.status))
++        end
++        if uosc_available then
++            if mp.get_property('user-data/uosc/menu/type') == type then
++                update_menu_uosc(type, title, result, footnote)
+             end
+-            msg.info("Subtitle downloaded: " .. sub_path)
+-        end
+-    else
+-        local message = "字幕下载失败，查看控制台获取更多信息"
+-        if uosc_available then
+-            update_menu_uosc(type, title, message, footnote)
+         else
+-            mp.osd_message(message, 3)
+-        end
+-        msg.error("Failed to download file: " .. res.stderr)
+-        return nil
+-    end
++            mp.osd_message(result, 3)
++        end
++    end)
++    if not job.command then clear_download(job) end
+ end
+ 
+ local function fetch_subtitle_details(sub_id)
+@@ -409,18 +434,19 @@
+             "has_details", nil,
+         },
+     }
+-    local subs = res.sub.subs[1]
+-    for _, sub in ipairs(subs.filelist) do
+-        table.insert(items, {
+-            title = sub.f,
+-            hint = sub.s,
+-            value = {
+-                "script-message-to",
+-                mp.get_script_name(),
+-                "download-file-event",
+-                sub.url, sub.f,
+-            },
+-        })
++    local subs = type(res.sub) == 'table' and type(res.sub.subs) == 'table' and res.sub.subs[1]
++    if type(subs) ~= 'table' then subs = {} end
++    for _, sub in ipairs(type(subs.filelist) == 'table' and subs.filelist or {}) do
++        if type(sub) == 'table' and type(sub.f) == 'string' and type(sub.url) == 'string' then
++            table.insert(items, {
++                title = sub.f,
++                hint = sub.s,
++                value = {
++                    'script-message-to', mp.get_script_name(),
++                    'download-file-event', sub.url, sub.f,
++                },
++            })
++        end
+     end
+ 
+     if #items > 2 then
+@@ -429,8 +455,8 @@
+         end)
+     end
+ 
+-    if #items == 0 and subs.url and not is_compressed_file(subs.filename) then
+-        local size= subs.size / 1024
++    if #items == 1 and subs.url and type(subs.filename) == 'string' and not is_compressed_file(subs.filename) then
++        local size = (tonumber(subs.size) or 0) / 1024
+         local sub_size = size > 1024 and string.format("%.2fMB", size / 1024) or string.format("%.2fKB", size)
+         table.insert(items, {
+             title = subs.filename,
+@@ -459,8 +485,8 @@
+     local type = "menu_subtitle"
+     local title = "输入搜索内容"
+     local footnote = "使用enter或ctrl+enter进行搜索"
+-    if pos ~= "has_details" and (query ~= cache.query or tonumber(pos) > 0) then
+-        local pos = tonumber(pos)
++    if pos ~= 'has_details' then pos = tonumber(pos) or 0 end
++    if pos ~= 'has_details' and type(query) == 'string' and (query ~= cache.query or pos > 0) then
+         local message = "正在搜索字幕..."
+         local cmd = { "script-message-to", mp.get_script_name(), "search-subtitles-event", tostring(pos) }
+         if uosc_available then
+@@ -482,9 +508,7 @@
+             return nil
+         end
+ 
+-        local sub = res.sub
+-        local subs = {}
+-        if sub then subs = res.sub.subs end
++        local subs = type(res.sub) == 'table' and type(res.sub.subs) == 'table' and res.sub.subs or {}
+         if #subs == 0 then
+             local message = "未找到字幕，建议更改关键字尝试重新搜索"
+             if uosc_available then
+@@ -633,8 +657,8 @@
+ 
+ local function sub_assrt()
+     local path = mp.get_property("path")
+-    local filename = mp.get_property("filename/no-ext")
+-    local title = mp.get_property("media-title")
++    local filename = mp.get_property('filename/no-ext', '')
++    local title = mp.get_property('media-title', filename)
+     local thin_space = string.char(0xE2, 0x80, 0x89)
+     if not path then
+         msg.error("No file loaded.")
+@@ -684,21 +708,12 @@
+ end)
+ 
+ mp.register_script_message("search-subtitles-event", function(pos, query)
+-    if uosc_available then
+-        mp.commandv("script-message-to", "uosc", "open-menu", "menu_subtitle")
+-    end
+     search_subtitles(pos, query)
+ end)
+ mp.register_script_message("fetch-details-event", function(query)
+-    if uosc_available then
+-        mp.commandv("script-message-to", "uosc", "open-menu", "subtitle_details")
+-    end
+     fetch_subtitle_details(query)
+ end)
+ mp.register_script_message("download-file-event", function(url, filename)
+-    if uosc_available then
+-        mp.commandv("script-message-to", "uosc", "open-menu", "download_subtitle")
+-    end
+     download_file(url, filename)
+ end)
+ 

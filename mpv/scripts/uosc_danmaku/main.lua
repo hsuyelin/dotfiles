@@ -737,7 +737,7 @@ mp.register_event("file-loaded", function()
         return
     end
 
-    if ENABLED and COMMENTS == nil then init(path) end
+    if ENABLED and COMMENTS == nil and not is_async_running() then init(path) end
 end)
 
 -------------- 键位绑定 --------------

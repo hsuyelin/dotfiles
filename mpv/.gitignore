@@ -23,6 +23,8 @@
 /.mpv-sub.*/
 /.mpv-autosync.*/
 /.mpv-assrt.*/
+/.upstream-update.lock
+/.upstream-stage-*/
 *.tmp
 *.luac
 __pycache__/

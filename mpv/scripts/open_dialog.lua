@@ -195,10 +195,15 @@ mp.register_script_message('select_folder', function(script)
         select('folder', {}, function(paths) mp.commandv('script-message-to', script, 'select_folder_reply', paths[1] or '') end)
     end
 end)
-mp.register_script_message('select_files', function(script, filter)
+mp.register_script_message('select_files', function(script, filter, token)
     if script and script ~= '' then
         select('file', extensions(filter, '%*%.([%w_+-]+)'), function(paths)
-            mp.commandv('script-message-to', script, 'select_files_reply', #paths == 0 and '[]' or utils.format_json(paths))
+            local json = #paths == 0 and '[]' or utils.format_json(paths)
+            if token then
+                mp.commandv('script-message-to', script, 'select_files_reply', json, token)
+            else
+                mp.commandv('script-message-to', script, 'select_files_reply', json)
+            end
         end)
     end
 end)

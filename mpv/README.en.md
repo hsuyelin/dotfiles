@@ -16,7 +16,7 @@
 | **Subtitles** | Warm white `#FFF1E6` text + moderate dark outline, readability first |
 | **OSC** | [uosc](https://github.com/tomasklaen/uosc) modern control bar + context menu, Simplified Chinese UI |
 | **Danmaku** | [uosc_danmaku](https://github.com/Tony15246/uosc_danmaku), DanDanPlay source |
-| **Online subs** | [sub-assrt](https://github.com/Sorrow446/mpv-sub-assrt) subtitle search |
+| **Online subs** | [sub-assrt](https://github.com/dyphire/mpv-sub-assrt) subtitle search |
 | **Upscaling** | The 12 original Anime4K shortcuts plus on-demand FSR, FSRCNNX, NNEDI3, ACNet, RAVU, ArtCNN and SSIM |
 | **Interpolation** | Off / Film / Anime / Ultra-smooth; off by default |
 | **Bookmarks and previews** | [Visual Bookmark v0.2.1](https://github.com/PiliPili-Squad/mpv-visual-bookmark/releases/tag/v0.2.1) and [Stream Cache v0.2.0](https://github.com/PiliPili-Squad/mpv-stream-cache/releases/tag/v0.2.0) provide timeline bookmarks, local/shared-cache thumbnails and next-episode prefetch |
@@ -39,11 +39,15 @@ mpv/
 │   └── thumbfast.conf       # thumbnails
 ├── scripts/                # Lua scripts
 │   ├── interp_switch.lua    # interpolation toggle (custom)
-│   ├── uosc/                # OSC control bar (upstream, don't hand-edit)
-│   ├── uosc_danmaku/        # danmaku script (upstream, don't hand-edit)
+│   ├── uosc/                # pinned upstream + explicit patches; do not edit directly
+│   ├── uosc_bridge.lua      # independent dynamic menu and check-only update integration
+│   ├── uosc_danmaku/        # canonical upstream + feature-preserving patches
 │   └── visual_bookmark/ / stream-cache-proxy.lua / thumbfast.lua / utilities
 ├── bin/                    # ff2mpv native host; the cache daemon is installed locally
 ├── bootstrap-stream-cache.sh
+├── update-upstream.py      # check, reconstruct and transactionally update upstream payloads
+├── upstream.lock.json      # provenance, versions, checksums and managed-file inventories
+├── patches/                # internal customizations without public extension hooks
 ├── shaders/                # Anime4K and portable GLSL shaders
 ├── fonts/                  # uosc icon / texture fonts
 └── log/                    # runtime logs (git-ignored)
@@ -139,6 +143,33 @@ On a fresh checkout, run `sh mpv/bootstrap-stream-cache.sh` to install the pinne
 To enable local overrides, create `mpv_user.conf` and uncomment the final two lines in `mpv.conf`. Use a `[macos]` section there to override automatic hardware decoding.
 
 Use `mpv --no-config <file>` for a clean run, `mpv --profile=benchmark <file>` to test rendering, or `mpv --profile=debug-log <file>` to write `log/mpv.log`. Compiled shaders and ICC data use the OS cache; existing playback state stays in place.
+
+### Updating upstream components
+
+Requires Python 3 and Git; reconstruction also checks Lua syntax when `luac` is installed. From the repository root:
+
+```sh
+python3 mpv/update-upstream.py check
+python3 mpv/update-upstream.py outdated uosc uosc_danmaku
+python3 mpv/update-upstream.py sync --dry-run
+python3 mpv/update-upstream.py sync
+python3 mpv/update-upstream.py update uosc --ref 5.13.0 --dry-run
+python3 mpv/update-upstream.py update uosc --ref 5.13.0
+```
+
+`check` detects local source/patch drift offline. `outdated` only queries upstream. `sync` reconstructs locked versions; `update` requires an explicit component and tag/commit. The example uses the current version: replace `--ref` when upgrading.
+
+Archives and patches are SHA-256 verified. All selected components are staged and patched before installation. Conflicts, checksum failures and modified managed files stop without replacing the installation. Installation errors roll back; the next `sync` recovers an interrupted transaction. Restart mpv afterwards.
+
+No worktree `git reset` is used. Settings, credentials, playback history, watch-later state and caches are outside managed ownership. Dynamic menus and the check-only uosc update entry live in the companion bridge using messages. Layout, bookmark chapters, mouse isolation, danmaku internals, thumbnail workers and persistence safety still require explicit patches: this is not a patch-free rewrite. Built-in overwriting updaters are not used for installation.
+
+The lock covers uosc, canonical [Tony15246/uosc_danmaku](https://github.com/Tony15246/uosc_danmaku), Visual Bookmark, Stream Cache, sub-assrt, autosubsync and third-party playlist/history/clipboard/menu utilities. The Stream Cache daemon remains separately pinned by `bootstrap-stream-cache.sh`; upgrading its Lua payload does not upgrade the binary. Independently rewritten local scripts and mixed-origin shaders remain maintained by this repository and are not overwritten by third-party updates.
+
+Prefer settings or companion scripts for customization. Internal edits require regenerating the patch, its checksum and the installed inventory, then validating with `sync --dry-run`; the updater will never discard unrecorded source edits for you.
+
+Current targets are uosc 5.13.0, canonical danmaku source `74ade6cbed91` and autosubsync source `a6dc1bbf86d8`. Components already ahead of stale stable tags are not downgraded; other sources remain at their verified latest release or HEAD. Exact revisions/checksums live in the lock. Version queries and explicit updates use Git refs and release URLs rather than the anonymous GitHub REST API quota.
+
+Targeted checks: `python3 -m unittest discover -s mpv/tests -p 'test_*.py'`; run each Lua compatibility check in `mpv/tests/*.lua` with `lua`.
 
 ---
 

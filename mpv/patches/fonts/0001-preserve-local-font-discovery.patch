@@ -1,0 +1,64 @@
+diff --git a/scripts/sub-fonts-dir-auto.lua b/scripts/sub-fonts-dir-auto.lua
+index 95d5d28..f576636 100644
+--- a/scripts/sub-fonts-dir-auto.lua
++++ b/scripts/sub-fonts-dir-auto.lua
+@@ -7,11 +7,6 @@
+     alongside the currently playing file.  (The name of the directory is
+     matched case-insensitively.)
+ 
+-    **NOTE:** The `sub-fonts-dir` option has been submitted as part of [PR
+-    #9856](https://github.com/mpv-player/mpv/pull/9856).  Until it is merged
+-    upstream, you will have to download and compile the [mpv
+-    source](https://github.com/mpv-player/mpv) yourself.
+-
+ 
+     USAGE:
+ 
+@@ -71,7 +66,10 @@ end
+ 
+ -- Whether a path is a directory
+ local function isdir(path)
+-    return utils.readdir(path .. "/.") ~= nil
++    local meta, meta_error = utils.file_info(path)
++    if meta and meta.is_dir then
++        return true
++    end
+ end
+ 
+ -- Set an option's value for this file, without overriding the command-line
+@@ -86,17 +84,17 @@ end
+ 
+ -- Find a "Fonts" directory under a single path
+ local function find_fonts_dir(path)
+-    local entries = utils.readdir(path, "dirs")
+-    if entries == nil then
+-        -- mpv will throw an error message soon enough, no need to intervene
+-        return
+-    end
+-    msg.trace(string.format("Iterating over directories under %q", path))
+-    for _, entry in ipairs(entries) do
+-        msg.trace("Candidate directory:", entry)
+-        if entry:lower() == FONTS_DIR_NAME:lower() then
++    local fonts_path = utils.join_path(path, FONTS_DIR_NAME)
++    local meta, meta_error = utils.file_info(fonts_path)
++    if meta and meta.is_dir then
++        msg.trace("Match found")
++        return fonts_path
++    else
++        fonts_path = utils.join_path(path, FONTS_DIR_NAME:lower())
++        local fmeta, fmeta_error = utils.file_info(fonts_path)
++        if fmeta and fmeta.is_dir then
+             msg.trace("Match found")
+-            return utils.join_path(path, entry)
++            return fonts_path
+         end
+     end
+     msg.trace("No match found")
+@@ -105,6 +103,7 @@ end
+ -- "on_load" hook callback for when a file is about to be loaded.
+ local function on_load()
+     local path = mp.get_property("path")
++    if not path or path:match('^%a[%w.+-]*:') then return end
+     if isdir(path) then
+         msg.debug("Playing 'file' is actually a directory -- skipping")
+         return

@@ -39,53 +39,18 @@ function open_command_menu(data, opts)
 	return menu
 end
 
--- dyn_menu publishes mpv's context-menu schema, not uosc's MenuData.
-local function import_context_items(source)
-	local items = {}
-	for _, raw in ipairs(source) do
-		local flags = raw.state or {}
-		if raw.type == 'separator' then
-			if items[#items] then items[#items].separator = true end
-		elseif raw.title and not itable_has(flags, 'hidden') then
-			local value = raw.cmd
-			if type(value) == 'string' then value = trim(value:gsub('%s*#menu:.*$', ''):gsub('%s*#!.*$', '')) end
-			local submenu = raw.submenu and import_context_items(raw.submenu)
-			local enabled = not itable_has(flags, 'disabled') and (submenu or value and value ~= '' and value ~= 'ignore')
-			items[#items + 1] = {
-				title = raw.title:gsub('&&', '&'),
-				hint = raw.shortcut,
-				items = submenu,
-				value = value,
-				active = itable_has(flags, 'checked'),
-				selectable = not not enabled,
-				muted = not enabled,
-			}
-		end
-	end
-	return items
-end
-
-local function current_context_menu()
-	local source = mp.get_property_native('user-data/menu/items')
-	if type(source) ~= 'table' or #source == 0 then source = mp.get_property_native('menu-data') end
-	if type(source) == 'table' and #source > 0 then
-		local items = import_context_items(source)
-		if #items > 0 then return items end
-	end
-	return get_menu_items()
-end
+-- Public JSON menu rendering lives in the companion. Keep this dispatch for
+-- show-submenu, which has no overwrite-binding equivalent in uosc 5.13.0.
 
 ---@param opts? OpenCommandMenuOptions
 function toggle_menu_with_items(opts)
-	if Menu:is_open('menu') then
+	if opts and opts.submenu and mp.get_property_bool('user-data/uosc_bridge/has-context', false) then
+		mp.commandv('script-message-to', 'uosc_bridge', 'menu',
+			opts and opts.submenu or '', opts and opts.mouse_nav and 'yes' or 'no')
+	elseif Menu:is_open('menu') then
 		Menu:close()
 	else
-		local menu = open_command_menu({type = 'menu', items = current_context_menu(), search_submenus = true}, opts)
-		local function refresh_menu()
-			if menu:is_alive() then menu:update_items(current_context_menu()) end
-		end
-		menu:observe_mp_property('user-data/menu/items', refresh_menu)
-		menu:observe_mp_property('menu-data', refresh_menu)
+		open_command_menu({type = 'menu', items = get_menu_items(), search_submenus = true}, opts)
 	end
 end
 

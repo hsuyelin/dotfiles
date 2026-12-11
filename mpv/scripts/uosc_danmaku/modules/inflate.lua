@@ -288,7 +288,7 @@ function BitStream:inflate(offset, crc)
     self.position = offset
     repeat
         last, typ = getBits(self, 1), getBits(self, 2)
-        typ = typ == 0 and uncompressed(output, self) or typ == 1 and static(output, self) or typ == 2 and dynamic(output, self)
+        typ = typ == 0 and uncompressed(output, self) or typ == 1 and static(output, self) or typ == 2 and dynamic(output, self) 
     until last == 1
     local size = #output
     for i = 1, size, CHUNK_SIZE do

@@ -1,0 +1,11 @@
+diff --git a/scripts/cycle-commands.lua b/scripts/cycle-commands.lua
+index 2c50f72..1a0254c 100644
+--- a/scripts/cycle-commands.lua
++++ b/scripts/cycle-commands.lua
+@@ -77,4 +77,4 @@ local function main(osd, ...)
+ end
+ 
+ mp.register_script_message('cycle-commands', function(...) main(false, ...) end)
+-mp.register_script_message('cycle-commands/osd', function(...) main(true, ...) end)
++mp.register_script_message('cycle-commands/osd', function(...) main(true, ...) end)
+\ No newline at end of file

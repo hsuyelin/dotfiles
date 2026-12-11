@@ -157,6 +157,7 @@ function SRT:populate(filename)
         idx = idx + 1
         f_idx = f_idx + 1
     end
+    if entry.index and entry.start_time then table.insert(new.entries, entry) end
     return new
 end
 

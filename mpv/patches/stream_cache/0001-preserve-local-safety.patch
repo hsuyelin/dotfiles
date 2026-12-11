@@ -1,0 +1,1728 @@
+Subject: Preserve local stream_cache safety and integration
+
+Preserve private worker ownership, IPC quoting and cleanup, cache-only authorization, validated loopback session responses, asynchronous background control calls, SIGPIPE protection, proxy bypass, identity-based recovery, and prefetch/policy race fixes. The public thumb/clear/stats/policy interfaces cannot safely override these private lifecycle and transport internals.
+
+diff --git a/scripts/stream-cache-proxy.lua b/scripts/stream-cache-proxy.lua
+--- a/scripts/stream-cache-proxy.lua
++++ b/scripts/stream-cache-proxy.lua
+@@ -1,7 +1,7 @@
+ -- stream-cache-proxy.lua
+ -- Transparently routes HTTP/HTTPS single-file streams through the local Rust
+--- shared Range cache proxy (`mpv-stream-cache.exe`) via `on_load` hook so both
+--- main playback and `thumbfast` share cached bytes with zero duplicate upstream traffic.
++-- shared Range cache proxy so main playback and thumbnail workers can reuse bytes.
++-- The daemon may fetch missing container metadata chunks even in cache_only mode.
+ 
+ local mp = require "mp"
+ local msg = require "mp.msg"
+@@ -9,7 +9,8 @@
+ local options = require "mp.options"
+ 
+ local is_windows = package.config:sub(1, 1) == "\\"
+-local curl_bin = is_windows and "curl.exe" or "curl"
++local is_mac = mp.get_property("platform") == "darwin"
++local curl_bin = is_windows and "curl.exe" or (is_mac and "/usr/bin/curl" or "curl")
+ 
+ local opts = {
+     enabled = true,
+@@ -29,15 +30,20 @@
+     prefetch_deny_hosts = "",
+ }
+ options.read_options(opts, "stream_cache_proxy")
++if opts.thumb_policy ~= "on_demand" and opts.thumb_policy ~= "cache_only" then
++    msg.warn("invalid thumb_policy; using cache_only")
++    opts.thumb_policy = "cache_only"
++end
+ 
+ local sessions_by_url = {} -- main_url -> { sid, thumb_url, upstream_url, headers, upstream_proxy }
+ local pending_unregister_sids = {} -- sid -> true (in-flight async DELETE, flushed synchronously on shutdown)
+ local active_url = nil
+ local base_url = string.format("http://127.0.0.1:%d", opts.port)
+ 
+-local prefetched_session = nil -- { upstream_url, resolved_url, alias_url, title, main_url, thumb_url, sid, headers, upstream_proxy, idle_extended }
++local prefetched_session = nil
+ local prefetch_timer = nil
+ local prefetch_pending_url = nil
++local prefetch_register_url = nil
+ local playlist_debounce_timer = nil
+ local prefetch_gen = 0
+ 
+@@ -82,8 +88,6 @@
+         end
+     end
+ end
+-
+-local curl_tmp_seq = 0
+ 
+ -- LuaJIT FFI local loopback (127.0.0.1) HTTP/1.1 fast path to avoid spawning curl subprocesses.
+ -- Transparently falls back to curl if LuaJIT FFI is unavailable or initialization fails.
+@@ -206,6 +210,7 @@
+             local SO_ERROR = is_linux_sock and 4 or 0x1007
+             local FIONBIO = -2147195266 -- 0x8004667E as signed 32-bit long
+             local O_NONBLOCK = is_osx_sock and 0x0004 or 0x0800
++            local send_flags = is_linux_sock and 0x4000 or 0 -- MSG_NOSIGNAL on Linux
+             local function close_sock(s)
+                 if is_win_sock then sock_lib.closesocket(s) else sock_lib.close(s) end
+             end
+@@ -314,6 +319,10 @@
+                     sock_lib.setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, tv, ffi.sizeof(tv))
+                 end
+ 
++                if is_osx_sock and sock_lib.setsockopt(s, SOL_SOCKET, 0x1022, ffi.new("int[1]", 1), 4) ~= 0 then
++                    close_sock(s) -- SO_NOSIGPIPE is required before writing to a daemon that may exit.
++                    return nil
++                end
+                 local addr = ffi.new("sc_sockaddr_in")
+                 if is_osx_sock then addr.sin_len = 16 end
+                 addr.sin_family = 2 -- AF_INET
+@@ -348,7 +357,7 @@
+                 local total = #req_str
+                 local req_ptr = ffi.cast("const char*", req_str)
+                 while sent < total do
+-                    local n = tonumber(sock_lib.send(s, req_ptr + sent, total - sent, 0))
++                    local n = tonumber(sock_lib.send(s, req_ptr + sent, total - sent, send_flags))
+                     if not n or n <= 0 then
+                         close_sock(s)
+                         return { status = 55, stdout = "", stderr = "send failed" }
+@@ -437,31 +446,25 @@
+     return res
+ end
+ 
+-local function get_temp_dir()
+-    if package.config:sub(1, 1) == "\\" then
+-        return os.getenv("TEMP") or os.getenv("TMP") or "."
+-    end
+-    return os.getenv("TMPDIR") or "/tmp"
+-end
+-
+-local function write_curl_body_file(body)
+-    curl_tmp_seq = curl_tmp_seq + 1
+-    local pid = (utils.getpid and tostring(utils.getpid())) or "0"
+-    local path = utils.join_path(
+-        get_temp_dir(),
+-        string.format("mpv-sc-%s-%d.json", pid, curl_tmp_seq)
+-    )
+-    local f = io.open(path, "wb")
+-    if not f then
+-        return nil
+-    end
+-    local wok = f:write(body)
+-    local cok = f:close()
+-    if not wok or not cok then
+-        os.remove(path)
+-        return nil
+-    end
+-    return path
++local function curl_request(args, body_data)
++    -- Keep local API calls out of the user's curlrc and out of temporary files.
++    local cmd = { curl_bin, "-q", "--noproxy", "*", "-sS" }
++    local stdin_data
++    if body_data ~= nil then
++        cmd[#cmd + 1] = is_windows and "--data-raw" or "--data-binary"
++        cmd[#cmd + 1] = is_windows and body_data or "@-"
++        if not is_windows then stdin_data = body_data end
++    end
++    for _, a in ipairs(args) do
++        cmd[#cmd + 1] = a
++    end
++    return {
++        name = "subprocess",
++        args = cmd,
++        stdin_data = stdin_data,
++        playback_only = false,
++        capture_size = 32 * 1024,
++    }
+ end
+ 
+ local function run_curl(args, body_data)
+@@ -469,98 +472,52 @@
+     if fast_res ~= nil then
+         return fast_res
+     end
+-    local cmd = { curl_bin, "--noproxy", "*", "-sS" }
+-    local tmp_path = nil
+-    if body_data ~= nil then
+-        tmp_path = write_curl_body_file(body_data)
+-        if tmp_path then
+-            cmd[#cmd + 1] = "--data-binary"
+-            cmd[#cmd + 1] = "@" .. tmp_path
+-        else
+-            cmd[#cmd + 1] = "-d"
+-            cmd[#cmd + 1] = body_data
+-        end
+-    end
+-    for _, a in ipairs(args) do
+-        cmd[#cmd + 1] = a
+-    end
+-    local res = mp.command_native({
+-        name = "subprocess",
+-        args = cmd,
+-        playback_only = false,
+-        capture_stdout = true,
+-        capture_stderr = true,
+-    })
+-    if tmp_path then
+-        os.remove(tmp_path)
+-    end
+-    return res
++    local req = curl_request(args, body_data)
++    req.capture_stdout = true
++    req.capture_stderr = true
++    return mp.command_native(req)
+ end
+ 
+ local function run_curl_async(args, body_data, opts_extra, callback)
+-    local fast_res = try_local_http_from_curl_args(args, body_data)
+-    if fast_res ~= nil then
+-        if callback then
+-            mp.add_timeout(0, function()
+-                callback(true, fast_res)
+-            end)
+-        end
+-        return
+-    end
+-    local cmd = { curl_bin, "--noproxy", "*", "-sS" }
+-    local tmp_path = nil
+-    if body_data ~= nil then
+-        tmp_path = write_curl_body_file(body_data)
+-        if tmp_path then
+-            cmd[#cmd + 1] = "--data-binary"
+-            cmd[#cmd + 1] = "@" .. tmp_path
+-        else
+-            cmd[#cmd + 1] = "-d"
+-            cmd[#cmd + 1] = body_data
+-        end
+-    end
+-    for _, a in ipairs(args) do
+-        cmd[#cmd + 1] = a
+-    end
+-    local req = {
+-        name = "subprocess",
+-        args = cmd,
+-        playback_only = false,
+-    }
++    -- The FFI socket path is synchronous; keep background API work off the script event loop.
++    local req = curl_request(args, body_data)
+     if opts_extra then
+         for k, v in pairs(opts_extra) do
+             req[k] = v
+         end
+     end
+-    mp.command_native_async(req, function(success, res)
+-        if tmp_path then
+-            os.remove(tmp_path)
+-        end
+-        if callback then
+-            callback(success, res)
+-        end
+-    end)
++    mp.command_native_async(req, callback or function() end)
++end
++
++local function parse_register_response(res)
++    if not res or res.status ~= 0 or not res.stdout then return nil end
++    local parsed = utils.parse_json(res.stdout)
++    if type(parsed) ~= "table" or type(parsed.sid) ~= "number"
++        or parsed.sid < 1 or parsed.sid >= 2^53 or parsed.sid % 1 ~= 0 then
++        return nil
++    end
++    local session_url = base_url .. "/stream/" .. string.format("%.0f", parsed.sid)
++    if parsed.main_url ~= session_url .. "?role=main" or parsed.thumb_url ~= session_url .. "?role=thumb" then
++        return nil
++    end
++    return parsed
+ end
+ 
+ local function is_proxy_healthy()
+     local res = run_curl({ "--max-time", "0.25", base_url .. "/api/health" })
+-    return res and res.status == 0 and res.stdout and res.stdout:find('"ok"', 1, true) ~= nil
+-end
+-
+-local function ensure_proxy_running()
+-    if is_proxy_healthy() then
+-        return true
+-    end
+-
++    local data = res and res.status == 0 and res.stdout and utils.parse_json(res.stdout)
++    return type(data) == "table" and data.status == "ok"
++        and type(data.sessions) == "number" and type(data.max_cache_bytes) == "number"
++end
++
++local function spawn_proxy_daemon()
+     local bin = mp.command_native({ "expand-path", opts.binary_path })
+-    local info = utils.file_info(bin)
++    local info = bin and utils.file_info(bin)
+     if not info or not info.is_file then
+         msg.warn("stream-cache binary not found: " .. tostring(bin))
+         return false
+     end
+-
+-    msg.info("starting mpv-stream-cache daemon on port " .. tostring(opts.port))
+-    mp.command_native({
++    local result, err = mp.command_native({
+         name = "subprocess",
+         args = {
+             bin,
+@@ -571,49 +528,40 @@
+         detach = true,
+         playback_only = false,
+     })
+-
+-    -- Wait up to ~1.2s for the Rust daemon to bind
+-    for _ = 1, 40 do
+-        if is_proxy_healthy() then
+-            return true
+-        end
++    if not result or result.status ~= 0 then
++        msg.warn("could not start mpv-stream-cache: " .. tostring(err or result.error_string))
++        return false
++    end
++    msg.info("starting mpv-stream-cache daemon on port " .. tostring(opts.port))
++    return true
++end
++
++local function ensure_proxy_running()
++    if is_proxy_healthy() then return true end
++    if not spawn_proxy_daemon() then return false end
++    local deadline = mp.get_time() + 1.2
++    repeat
+         sleep_ms(30)
+-    end
++        if is_proxy_healthy() then return true end
++    until mp.get_time() >= deadline
+     msg.warn("mpv-stream-cache failed to become healthy in time")
+     return false
+ end
+ 
+-local function spawn_proxy_daemon_async()
+-    local bin = mp.command_native({ "expand-path", opts.binary_path })
+-    local info = utils.file_info(bin)
+-    if not info or not info.is_file then
+-        msg.warn("stream-cache binary not found: " .. tostring(bin))
+-        return false
+-    end
+-    msg.info("restarting mpv-stream-cache daemon on port " .. tostring(opts.port))
+-    mp.command_native_async({
+-        name = "subprocess",
+-        args = {
+-            bin,
+-            "--port", tostring(opts.port),
+-            "--max-cache-mb", tostring(opts.max_cache_mb),
+-            "--idle-timeout-secs", tostring(opts.idle_timeout_secs),
+-        },
+-        detach = true,
+-        playback_only = false,
+-    }, function() end)
+-    return true
+-end
+-
+ local PROXY_STREAM_LAVF_O = "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=5"
++local PROXY_BYPASS_LAVF_O = "http_proxy=" -- an explicit AVOption overrides FFmpeg's http_proxy environment variable
++local bypass_curl_backend = (os.getenv("http_proxy") or "") ~= "" or (os.getenv("all_proxy") or "") ~= ""
++    or (os.getenv("ALL_PROXY") or "") ~= ""
+ 
+ local function apply_proxy_reconnect_opts()
++    if bypass_curl_backend and mp.get_property_native("options/curl-enabled") ~= nil then
++        -- mpv 0.42's libcurl backend inherits the proxy when http-proxy is empty.
++        mp.set_property("file-local-options/curl-enabled", "no")
++    end
+     local existing = mp.get_property("stream-lavf-o") or ""
+-    if existing == "" then
+-        mp.set_property("file-local-options/stream-lavf-o", PROXY_STREAM_LAVF_O)
+-    elseif not existing:find("reconnect=", 1, true) then
+-        mp.set_property("file-local-options/stream-lavf-o", existing .. "," .. PROXY_STREAM_LAVF_O)
+-    end
++    local proxy_opts = existing:find("reconnect=", 1, true) and PROXY_BYPASS_LAVF_O
++        or (PROXY_STREAM_LAVF_O .. "," .. PROXY_BYPASS_LAVF_O)
++    mp.set_property("file-local-options/stream-lavf-o", existing == "" and proxy_opts or (existing .. "," .. proxy_opts))
+ end
+ 
+ local function is_premature_eof(cache_state)
+@@ -627,6 +575,12 @@
+     end
+     local pos = mp.get_property_number("time-pos", 0) or 0
+     return (dur - pos) > 15
++end
++
++local function publish_session(entry)
++    mp.set_property("user-data/stream-cache/thumb-policy", entry.thumb_policy)
++    mp.set_property("user-data/stream-cache/sid", tostring(entry.sid))
++    mp.set_property("user-data/stream-cache/thumb-url", entry.thumb_url)
+ end
+ 
+ local function stop_heartbeat()
+@@ -710,10 +664,7 @@
+             capture_stdout = true,
+             capture_stderr = true,
+         }, function(success, res)
+-            local parsed = nil
+-            if success and res and res.status == 0 and res.stdout and res.stdout ~= "" then
+-                parsed = utils.parse_json(res.stdout)
+-            end
++            local parsed = success and parse_register_response(res)
+ 
+             if my_gen ~= recover_gen or active_url ~= expected_url or sessions_by_url[expected_url] ~= entry then
+                 if parsed and parsed.sid and unregister_session then
+@@ -725,18 +676,17 @@
+                 return
+             end
+ 
+-            if parsed and parsed.sid and parsed.thumb_url then
+-                local new_main = parsed.main_url or expected_url
++            if parsed then
++                local new_main = parsed.main_url
+                 entry.sid = parsed.sid
+                 entry.thumb_url = parsed.thumb_url
++                entry.thumb_policy = payload.thumb_policy
+                 if new_main ~= expected_url then
+                     sessions_by_url[expected_url] = nil
+                     sessions_by_url[new_main] = entry
+                     active_url = new_main
+                 end
+-                mp.set_property("user-data/stream-cache/sid", tostring(parsed.sid))
+-                mp.set_property("user-data/stream-cache/thumb-url", parsed.thumb_url)
+-                mp.set_property("user-data/stream-cache/thumb-policy", opts.thumb_policy)
++                publish_session(entry)
+                 recover_in_flight = false
+                 recover_fail_count = 0
+                 recover_backoff_until = 0
+@@ -744,35 +694,38 @@
+                     "stream-cache session recovered (sid=%s, policy=%s)",
+                     tostring(parsed.sid), opts.thumb_policy
+                 ))
+-                -- If daemon was restarted, main_url changed, or FFmpeg already hit premature EOF,
+-                -- reload current playlist item in-place via playlist-play-index (never mutates playlist)
+-                -- so the dead demuxer handle is replaced and both playback & thumbnails recover cleanly.
+-                local need_reload = daemon_spawned or (new_main ~= expected_url) or is_premature_eof()
++                -- Re-registration creates a new cache session even if it reuses the old SID.
++                -- Reopen the demuxer in place without changing the playlist.
+                 local now_reload = mp.get_time()
+-                local last_reload = last_recover_reload_at[entry.upstream_url] or 0
+-                if need_reload and (now_reload - last_reload) >= 15 then
++                local last_reload = last_recover_reload_at[entry.upstream_url] or -math.huge
++                if (now_reload - last_reload) >= 15 then
+                     local cur_pos = mp.get_property_number("time-pos")
+                     local was_paused = mp.get_property_bool("pause", false)
+-                    local pl_pos = mp.get_property_number("playlist-pos")
++                    local pl_pos = mp.get_property_number("playlist-playing-pos", -1)
+                     last_recover_reload_at[entry.upstream_url] = now_reload
+                     recover_reloading_url = new_main
+-                    if pl_pos and pl_pos >= 0 then
++                    local playlist_id = pl_pos >= 0 and mp.get_property_number("playlist/" .. pl_pos .. "/id")
++                    if playlist_id then
+                         recover_reload_handoff = {
+                             main_url = new_main,
+-                            upstream_url = entry.upstream_url,
+-                            pl_pos = pl_pos,
++                            playlist_id = playlist_id,
+                             pos = cur_pos,
+                             pause = was_paused,
+                             ts = now_reload,
+                         }
+-                        mp.commandv("playlist-play-index", pl_pos)
++                        if not mp.commandv("playlist-play-index", pl_pos) then
++                            recover_reloading_url, recover_reload_handoff = nil, nil
++                        end
+                     else
+                         local reload_opts = {
+                             ["ytdl"] = "no",
+                             ["http-proxy"] = "",
+                             ["prefetch-playlist"] = "no",
+-                            ["stream-lavf-o"] = PROXY_STREAM_LAVF_O,
++                            ["stream-lavf-o"] = PROXY_STREAM_LAVF_O .. "," .. PROXY_BYPASS_LAVF_O,
+                         }
++                        if bypass_curl_backend and mp.get_property_native("options/curl-enabled") ~= nil then
++                            reload_opts["curl-enabled"] = "no"
++                        end
+                         if cur_pos and cur_pos > 0.5 then
+                             reload_opts["start"] = string.format("%.3f", cur_pos)
+                         end
+@@ -801,7 +754,7 @@
+                     if clear_prefetched_session then
+                         clear_prefetched_session(false)
+                     end
+-                    daemon_spawned = spawn_proxy_daemon_async()
++                    daemon_spawned = is_proxy_healthy() or spawn_proxy_daemon()
+                 end
+                 if recover_poll_timer then
+                     recover_poll_timer:kill()
+@@ -821,9 +774,9 @@
+         if clear_prefetched_session then
+             clear_prefetched_session(false)
+         end
+-        daemon_spawned = spawn_proxy_daemon_async()
++        daemon_spawned = is_proxy_healthy() or spawn_proxy_daemon()
+         if not daemon_spawned then
+-            fail_recovery("daemon_binary_missing")
++            fail_recovery("daemon_unavailable")
+             return
+         end
+         recover_poll_timer = mp.add_timeout(0.35, function()
+@@ -851,12 +804,7 @@
+ end
+ 
+ local function prefetched_matches_url(pf, url)
+-    if not pf or not url or url == "" then
+-        return false
+-    end
+-    return pf.upstream_url == url
+-        or (pf.resolved_url ~= nil and pf.resolved_url == url)
+-        or (pf.alias_url ~= nil and pf.alias_url == url)
++    return pf and url and (pf.upstream_url == url or pf.resolved_url == url)
+ end
+ 
+ local function send_heartbeat()
+@@ -947,7 +895,7 @@
+                 "prefetched session heartbeat failed (sid=%s, status=%s, http=%s), clearing",
+                 tostring(pf_sid), tostring(res and res.status), tostring(http_code)
+             ))
+-            prefetched_session = nil
++            clear_prefetched_session(false)
+         end)
+     end
+ end
+@@ -1014,6 +962,7 @@
+ 
+ clear_prefetched_session = function(sync)
+     prefetch_gen = prefetch_gen + 1
++    prefetch_register_url = nil
+     clear_prefetch_timer()
+     if prefetched_session then
+         local sid = prefetched_session.sid
+@@ -1044,7 +993,7 @@
+ end
+ 
+ local function should_proxy_url(url)
+-    if not url or not url:match("^https?://") then
++    if type(url) ~= "string" or not url:match("^https?://") then
+         return false
+     end
+     -- Avoid proxying our own proxy URL
+@@ -1108,7 +1057,7 @@
+         return false
+     end
+     if #prefetch_allow_rules > 0 then
+-        return host_matches_any(next_host, prefetch_allow_rules) or host_matches_any(active_host, prefetch_allow_rules)
++        return host_matches_any(next_host, prefetch_allow_rules)
+     end
+     return true
+ end
+@@ -1140,7 +1089,7 @@
+         return
+     end
+     local pf = prefetched_session
+-    if not pf or not pf.sid or pf.idle_extended then
++    if not pf or not pf.prefetch_accepted or pf.idle_extended then
+         return
+     end
+     local stage1_mb = tonumber(opts.prefetch_next_mb) or 16
+@@ -1186,7 +1135,7 @@
+     -- Read-only lookup: never mutate mpv playlist entries (preserves external progress trackers)
+     local next_item = playlist[pos + 2]
+     local next_url = next_item and next_item.filename
+-    local next_title = next_item and next_item.title
++    if prefetch_register_url == next_url and next_url ~= nil then return end
+     if not next_url or next_url == "" or not should_proxy_url(next_url) then
+         clear_prefetched_session(false)
+         return
+@@ -1199,29 +1148,8 @@
+         clear_prefetched_session(false)
+         return
+     end
+-    if prefetched_matches_url(prefetched_session, next_url) then
+-        if next_title and next_title ~= "" and (not prefetched_session.title or prefetched_session.title == "") then
+-            prefetched_session.title = next_title
+-        end
+-        return
+-    end
+-    if prefetched_session
+-        and next_title and next_title ~= ""
+-        and prefetched_session.title and prefetched_session.title ~= ""
+-        and next_title == prefetched_session.title
+-    then
+-        prefetched_session.alias_url = next_url
+-        msg.info(string.format(
+-            "prefetched next episode URL updated for same title (sid=%s), keeping cached session",
+-            tostring(prefetched_session.sid)
+-        ))
+-        return
+-    end
+-    if prefetched_session then
+-        local old_sid = prefetched_session.sid
+-        prefetched_session = nil
+-        unregister_session(old_sid, false)
+-    end
++    if prefetched_matches_url(prefetched_session, next_url) then return end
++    clear_prefetched_session(false)
+ 
+     local next_proxy = active_entry.upstream_proxy
+     if next_url:match("^https?://127%.0%.0%.1[:/]") or next_url:match("^https?://localhost[:/]") then
+@@ -1245,8 +1173,8 @@
+ 
+     prefetch_gen = prefetch_gen + 1
+     local gen = prefetch_gen
++    prefetch_register_url = next_url
+     local expected_active = active_url
+-    local captured_title = (next_title and next_title ~= "") and next_title or nil
+ 
+     run_curl_async({
+         "--max-time", "3",
+@@ -1257,25 +1185,16 @@
+         capture_stdout = true,
+         capture_stderr = true,
+     }, function(success, res)
+-        if not success or not res or res.status ~= 0 or not res.stdout or res.stdout == "" then
+-            return
+-        end
+-        local parsed = utils.parse_json(res.stdout)
+-        if not parsed or not parsed.main_url or not parsed.thumb_url or not parsed.sid then
+-            return
+-        end
++        if gen == prefetch_gen then prefetch_register_url = nil end
++        local parsed = success and parse_register_response(res)
++        if not parsed then return end
+         if gen ~= prefetch_gen or active_url ~= expected_active then
+             unregister_session(parsed.sid, false)
+             return
+         end
+-        if prefetched_session and prefetched_session.sid ~= parsed.sid then
+-            unregister_session(prefetched_session.sid, false)
+-        end
+         local pf_entry = {
+             upstream_url = next_url,
+             resolved_url = nil,
+-            alias_url = nil,
+-            title = captured_title,
+             main_url = parsed.main_url,
+             thumb_url = parsed.thumb_url,
+             sid = parsed.sid,
+@@ -1296,11 +1215,13 @@
+         }) or "{}"
+         run_curl_async({
+             "--max-time", "3",
++            "-w", "%{http_code}",
+             "-X", "POST",
+             "-H", "Content-Type: application/json",
+             base_url .. "/api/session/" .. tostring(parsed.sid) .. "/prefetch",
+-        }, pf_body, nil, function(pf_ok, pf_res)
+-            if pf_ok and pf_res and pf_res.status == 0 and prefetched_session == pf_entry then
++        }, pf_body, { capture_stdout = true }, function(pf_ok, pf_res)
++            if pf_ok and pf_res and pf_res.status == 0 and pf_res.stdout == "202" and prefetched_session == pf_entry then
++                pf_entry.prefetch_accepted = true
+                 maybe_extend_prefetch_on_idle()
+             end
+         end)
+@@ -1340,40 +1261,19 @@
+     end
+     local next_item = playlist[pos + 2]
+     local next_url = next_item and next_item.filename
+-    local next_title = next_item and next_item.title
+-    if not next_url or next_url == "" or not should_proxy_url(next_url) or next_url == active_entry.upstream_url then
++    if not should_proxy_url(next_url) or next_url == active_entry.upstream_url
++        or not is_prefetch_allowed_for_urls(next_url, active_entry.upstream_url) then
+         clear_prefetched_session(false)
+         return
+     end
+-    if prefetched_matches_url(prefetched_session, next_url) then
+-        if next_title and next_title ~= "" and (not prefetched_session.title or prefetched_session.title == "") then
+-            prefetched_session.title = next_title
+-        end
++    if prefetched_matches_url(prefetched_session, next_url) or prefetch_register_url == next_url then
+         clear_prefetch_timer()
+         return
+     end
+-    if prefetched_session
+-        and next_title and next_title ~= ""
+-        and prefetched_session.title and prefetched_session.title ~= ""
+-        and next_title == prefetched_session.title
+-    then
+-        prefetched_session.alias_url = next_url
+-        clear_prefetch_timer()
+-        msg.info(string.format(
+-            "prefetched next episode URL replaced for same title (sid=%s), recorded alias",
+-            tostring(prefetched_session.sid)
+-        ))
+-        return
+-    end
+-    if prefetched_session then
+-        clear_prefetched_session(false)
+-        schedule_prefetch_next(next_url)
+-        return
+-    end
+     if prefetch_timer and prefetch_pending_url == next_url then
+         return
+     end
+-    prefetch_gen = prefetch_gen + 1
++    clear_prefetched_session(false)
+     schedule_prefetch_next(next_url)
+ end
+ 
+@@ -1392,15 +1292,34 @@
+     if not prefetched_matches_url(prefetched_session, target) then
+         return false
+     end
++    local pf = prefetched_session
++    local res = run_curl({ "--max-time", "0.25", "-w", "%{http_code}", "-X", "POST",
++        base_url .. "/api/session/" .. tostring(pf.sid) .. "/heartbeat" })
++    if not res or res.status ~= 0 or res.stdout ~= "204" then
++        clear_prefetched_session(false)
++        return false
++    end
++    if pf.thumb_policy ~= opts.thumb_policy then
++        local body = utils.format_json({ thumb_policy = opts.thumb_policy })
++        local res = body and run_curl({
++            "--max-time", "0.6", "-w", "\n%{http_code}", "-X", "POST",
++            "-H", "Content-Type: application/json", base_url .. "/api/session/" .. tostring(pf.sid) .. "/policy",
++        }, body)
++        if not res or res.status ~= 0 or not res.stdout or res.stdout:match("(%d%d%d)%s*$") ~= "200" then
++            clear_prefetched_session(false)
++            return false
++        end
++        pf.thumb_policy = opts.thumb_policy
++    end
+     prefetch_gen = prefetch_gen + 1
++    prefetch_register_url = nil
+     clear_prefetch_timer()
+     clear_playlist_debounce_timer()
+-
+-    local pf = prefetched_session
+     prefetched_session = nil
+     sessions_by_url[pf.main_url] = {
+         sid = pf.sid,
+         thumb_url = pf.thumb_url,
++        thumb_policy = pf.thumb_policy,
+         upstream_url = pf.upstream_url,
+         headers = pf.headers,
+         upstream_proxy = pf.upstream_proxy,
+@@ -1418,21 +1337,8 @@
+     end
+     if active_url == nil then
+         active_url = pf.main_url
+-        mp.set_property("user-data/stream-cache/thumb-url", pf.thumb_url)
+-        mp.set_property("user-data/stream-cache/sid", tostring(pf.sid))
+-        mp.set_property("user-data/stream-cache/thumb-policy", opts.thumb_policy)
++        publish_session(sessions_by_url[pf.main_url])
+         start_heartbeat()
+-    end
+-    if pf.thumb_policy ~= opts.thumb_policy then
+-        local sync_body = utils.format_json({ thumb_policy = opts.thumb_policy })
+-        if sync_body then
+-            run_curl_async({
+-                "--max-time", "2",
+-                "-X", "POST",
+-                "-H", "Content-Type: application/json",
+-                base_url .. "/api/session/" .. tostring(pf.sid) .. "/policy",
+-            }, sync_body, nil, nil)
+-        end
+     end
+     msg.info(string.format("stream cached via prefetched session (sid=%s, policy=%s)", tostring(pf.sid), opts.thumb_policy))
+     return true
+@@ -1445,37 +1351,29 @@
+ 
+     if recover_reload_handoff then
+         local h = recover_reload_handoff
+-        if (mp.get_time() - h.ts) > 15 then
+-            recover_reload_handoff = nil
+-        else
+-            local cur_pl_pos = mp.get_property_number("playlist-pos")
+-            local target = mp.get_property("stream-open-filename") or mp.get_property("path") or ""
+-            if (cur_pl_pos and cur_pl_pos == h.pl_pos) or target == h.upstream_url then
+-                recover_reload_handoff = nil
+-                mp.set_property("stream-open-filename", h.main_url)
+-                mp.set_property("file-local-options/ytdl", "no")
+-                mp.set_property("file-local-options/http-proxy", "")
+-                mp.set_property("file-local-options/prefetch-playlist", "no")
+-                apply_proxy_reconnect_opts()
+-                if opts.main_demuxer_max_bytes ~= "" then
+-                    mp.set_property("file-local-options/demuxer-max-bytes", opts.main_demuxer_max_bytes)
+-                end
+-                if opts.main_demuxer_max_back_bytes ~= "" then
+-                    mp.set_property("file-local-options/demuxer-max-back-bytes", opts.main_demuxer_max_back_bytes)
+-                end
+-                if h.pos and h.pos > 0.5 then
+-                    mp.set_property("file-local-options/start", string.format("%.3f", h.pos))
+-                end
+-                pending_recover_resume = {
+-                    main_url = h.main_url,
+-                    pos = h.pos,
+-                    pause = h.pause,
+-                    ts = mp.get_time(),
+-                }
+-                msg.info("reattached in-place reload to recovered stream-cache session")
+-                return
+-            end
+-        end
++        recover_reload_handoff = nil
++        local cur_pl_pos = mp.get_property_number("playlist-playing-pos", -1)
++        local playlist_id = cur_pl_pos >= 0 and mp.get_property_number("playlist/" .. cur_pl_pos .. "/id")
++        if (mp.get_time() - h.ts) <= 15 and playlist_id == h.playlist_id then
++            mp.set_property("stream-open-filename", h.main_url)
++            mp.set_property("file-local-options/ytdl", "no")
++            mp.set_property("file-local-options/http-proxy", "")
++            mp.set_property("file-local-options/prefetch-playlist", "no")
++            apply_proxy_reconnect_opts()
++            if opts.main_demuxer_max_bytes ~= "" then
++                mp.set_property("file-local-options/demuxer-max-bytes", opts.main_demuxer_max_bytes)
++            end
++            if opts.main_demuxer_max_back_bytes ~= "" then
++                mp.set_property("file-local-options/demuxer-max-back-bytes", opts.main_demuxer_max_back_bytes)
++            end
++            if h.pos and h.pos > 0.5 then
++                mp.set_property("file-local-options/start", string.format("%.3f", h.pos))
++            end
++            pending_recover_resume = { main_url = h.main_url, pos = h.pos, pause = h.pause, ts = mp.get_time() }
++            msg.info("reattached in-place reload to recovered stream-cache session")
++            return
++        end
++        if active_url == h.main_url then release_url_session(h.main_url, false) end
+     end
+ 
+     if not prefetched_session then return end
+@@ -1492,8 +1390,7 @@
+ end)
+ 
+ -- Priority 60 runs after ytdl_hook (default 10), so resolved direct video URLs are supported too.
+--- Note: on_load may also fire for prefetched next-playlist items (`prefetch-playlist=yes`),
+--- so we must NOT destroy the currently playing session here.
++-- mpv's internal silent prefetch does not run the on_load hooks.
+ mp.add_hook("on_load", 60, function()
+     if not opts.enabled then return end
+ 
+@@ -1506,6 +1403,7 @@
+     end
+ 
+     prefetch_gen = prefetch_gen + 1
++    prefetch_register_url = nil
+     clear_prefetch_timer()
+     clear_playlist_debounce_timer()
+ 
+@@ -1541,38 +1439,23 @@
+         return
+     end
+ 
+-    -- Try direct register first (avoids extra /api/health subprocess when daemon is already up)
++    if not ensure_proxy_running() then return end
+     local res = run_curl({
+-        "--max-time", "0.35",
++        "--max-time", "0.6",
+         "-X", "POST",
+         "-H", "Content-Type: application/json",
+         base_url .. "/api/register",
+     }, body)
+-    if not res or res.status ~= 0 or not res.stdout or res.stdout == "" then
+-        if not ensure_proxy_running() then
+-            return
+-        end
+-        res = run_curl({
+-            "--max-time", "3",
+-            "-X", "POST",
+-            "-H", "Content-Type: application/json",
+-            base_url .. "/api/register",
+-        }, body)
+-    end
+-    if not res or res.status ~= 0 or not res.stdout or res.stdout == "" then
+-        msg.warn("failed to register stream session with local cache proxy")
+-        return
+-    end
+-
+-    local parsed = utils.parse_json(res.stdout)
+-    if not parsed or not parsed.main_url or not parsed.thumb_url or not parsed.sid then
+-        msg.warn("invalid register response from cache proxy: " .. tostring(res.stdout))
++    local parsed = parse_register_response(res)
++    if not parsed then
++        msg.warn("invalid or unavailable register response from stream-cache daemon; opening upstream directly")
+         return
+     end
+ 
+     sessions_by_url[parsed.main_url] = {
+         sid = parsed.sid,
+         thumb_url = parsed.thumb_url,
++        thumb_policy = payload.thumb_policy,
+         upstream_url = target,
+         headers = payload.headers,
+         upstream_proxy = payload.upstream_proxy,
+@@ -1592,9 +1475,7 @@
+     -- Only update active user-data immediately if no other file is currently playing
+     if active_url == nil then
+         active_url = parsed.main_url
+-        mp.set_property("user-data/stream-cache/thumb-url", parsed.thumb_url)
+-        mp.set_property("user-data/stream-cache/sid", tostring(parsed.sid))
+-        mp.set_property("user-data/stream-cache/thumb-policy", opts.thumb_policy)
++        publish_session(sessions_by_url[parsed.main_url])
+         start_heartbeat()
+     end
+     msg.info(string.format("stream cached via local proxy (sid=%s, policy=%s)", tostring(parsed.sid), opts.thumb_policy))
+@@ -1616,9 +1497,7 @@
+         end
+         active_url = open_fn
+         mp.set_property("file-local-options/http-proxy", "")
+-        mp.set_property("user-data/stream-cache/thumb-url", entry.thumb_url)
+-        mp.set_property("user-data/stream-cache/sid", tostring(entry.sid))
+-        mp.set_property("user-data/stream-cache/thumb-policy", opts.thumb_policy)
++        publish_session(entry)
+         start_heartbeat()
+         schedule_prefetch_next()
+         if pending_recover_resume then
+@@ -1754,7 +1633,7 @@
+     end)
+ end
+ 
+-local policy_gen = 0
++local policy_in_flight = false
+ 
+ local function sync_policy_to_session(sid, policy, on_done)
+     local body, err = utils.format_json({ thumb_policy = policy })
+@@ -1781,23 +1660,23 @@
+ end
+ 
+ local function toggle_thumb_policy()
++    if policy_in_flight or recover_in_flight then return end
+     local prev_policy = opts.thumb_policy
+     local next_policy = (prev_policy == "on_demand") and "cache_only" or "on_demand"
+-    policy_gen = policy_gen + 1
+-    local my_gen = policy_gen
+-    opts.thumb_policy = next_policy
+     local label = format_policy_label(next_policy)
+ 
+     local entry = active_url and sessions_by_url[active_url]
+     if not entry then
++        opts.thumb_policy = next_policy
+         mp.osd_message("缩略图策略已切换: " .. label .. "（将在下次网络播放生效）", 3)
+         return
+     end
+ 
+-    mp.set_property("user-data/stream-cache/thumb-policy", next_policy)
++    policy_in_flight = true
+ 
+     local sid = entry.sid
+     sync_policy_to_session(sid, next_policy, function(ok, http_code, stderr, status)
++        policy_in_flight = false
+         if not ok then
+             msg.warn(string.format(
+                 "failed to sync thumb_policy=%s for sid=%s (status=%s, http=%s, stderr=%s)",
+@@ -1807,23 +1686,15 @@
+                 tostring(http_code),
+                 tostring(stderr)
+             ))
+-            if my_gen == policy_gen then
+-                opts.thumb_policy = prev_policy
+-                mp.set_property("user-data/stream-cache/thumb-policy", prev_policy)
+-            end
+-            mp.osd_message("缩略图策略同步代理失败，已回滚: " .. format_policy_label(opts.thumb_policy), 3)
++            mp.osd_message("缩略图策略同步代理失败: " .. format_policy_label(opts.thumb_policy), 3)
+             return
+         end
++        if not active_url or sessions_by_url[active_url] ~= entry or entry.sid ~= sid then return end
++        opts.thumb_policy = next_policy
++        entry.thumb_policy = next_policy
++        publish_session(entry)
+         msg.info(string.format("updated thumb_policy=%s for sid=%s", next_policy, tostring(sid)))
+         mp.osd_message("缩略图策略已切换: " .. label, 3)
+-        if prefetched_session and prefetched_session.sid then
+-            local pf_ref = prefetched_session
+-            sync_policy_to_session(pf_ref.sid, next_policy, function(pf_ok)
+-                if pf_ok and prefetched_session == pf_ref then
+-                    pf_ref.thumb_policy = next_policy
+-                end
+-            end)
+-        end
+     end)
+ end
+ 
+diff --git a/scripts/thumbfast.lua b/scripts/thumbfast.lua
+--- a/scripts/thumbfast.lua
++++ b/scripts/thumbfast.lua
+@@ -217,8 +217,9 @@
+ local force_disabled = false
+ local spawn_waiting = false
+ local spawn_working = false
++local worker_handle
++local worker_output
+ local spawn_gen = 0
+-local script_written = false
+ local rtx_hdr = false
+ local dovi_p5 = false
+ local has_video_colorspace = false
+@@ -285,18 +286,22 @@
+ local allow_fast_seek = true
+ 
+ local client_script = [=[
+-#!/usr/bin/env bash
+-MPV_IPC_FD=0; MPV_IPC_PATH="%s"
+-trap "kill 0" EXIT
++#!/bin/bash
++MPV_IPC_FD=0; MPV_IPC_PATH=%s
+ while [[ $# -ne 0 ]]; do case $1 in --mpv-ipc-fd=*) MPV_IPC_FD=${1/--mpv-ipc-fd=/} ;; esac; shift; done
+-if echo "print-text thumbfast" >&"$MPV_IPC_FD"; then echo -n > "$MPV_IPC_PATH"; tail -f "$MPV_IPC_PATH" >&"$MPV_IPC_FD" & while read -r -u "$MPV_IPC_FD" 2>/dev/null; do :; done; fi
++if echo "print-text thumbfast" >&"$MPV_IPC_FD" && : > "$MPV_IPC_PATH"; then
++    /usr/bin/tail -n +1 -f "$MPV_IPC_PATH" >&"$MPV_IPC_FD" &
++    trap 'kill "$!" 2>/dev/null' EXIT
++    while read -r -u "$MPV_IPC_FD" 2>/dev/null; do :; done
++fi
+ ]=]
+ 
+ local spawn_started_at = nil
+ local remove_bitmap_overlay
+ local is_network_stream
+ local show_status_overlay
+-local seek_timer
++local is_time_cached
++local run
+ local cached_ranges = {}
+ local ext_blacklist = split(options.blacklist_ext)
+ local excluded_dir = mp.utils.parse_json(options.excluded_dir) or {}
+@@ -314,7 +319,8 @@
+                 raw_os_name = env_OS
+             end
+         else
+-            raw_os_name = subprocess({"uname", "-s"}).stdout
++            local result = subprocess({"/usr/bin/uname", "-s"})
++            raw_os_name = result and result.stdout or ""
+         end
+     end
+ 
+@@ -351,25 +357,25 @@
+ local os_name = mp.get_property("platform") or get_os()
+ 
+ local path_separator = os_name == "windows" and "\\" or "/"
+-
++local unique = mp.utils.getpid()
++local temp_dir
++if not is_windows and (options.socket == "" or options.thumbnail == "") then
++    local result = subprocess({"/usr/bin/mktemp", "-d", "/tmp/thumbfast.XXXXXXXX"})
++    if result and result.status == 0 then
++        temp_dir = result.stdout:match("^([^\r\n]+)")
++    end
++    if not temp_dir then
++        mp.msg.error("thumbfast: could not create a private temporary directory")
++        force_disabled = true
++    end
++end
+ if options.socket == "" then
+-    if os_name == "windows" then
+-        options.socket = "thumbfast"
+-    else
+-        options.socket = "/tmp/thumbfast"
+-    end
+-end
+-
++    options.socket = is_windows and "thumbfast" or ((temp_dir or "/tmp") .. "/ipc")
++end
+ if options.thumbnail == "" then
+-    if os_name == "windows" then
+-        local temp_dir = os.getenv("TEMP") or os.getenv("TMP") or "."
+-        options.thumbnail = temp_dir.."\\thumbfast.out"
+-    else
+-        options.thumbnail = "/tmp/thumbfast.out"
+-    end
+-end
+-
+-local unique = mp.utils.getpid()
++    local dir = is_windows and (os.getenv("TEMP") or os.getenv("TMP") or ".") or (temp_dir or "/tmp")
++    options.thumbnail = dir .. path_separator .. "thumbfast.out"
++end
+ 
+ options.socket = options.socket .. unique
+ local base_socket = options.socket
+@@ -390,27 +396,23 @@
+ if mpv_path == "mpv" then
+     local frontend_name = mp.get_property_native("user-data/frontend/name")
+     if frontend_name == "mpv.net" then
+-        mpv_path = mp.get_property_native("user-data/frontend/process-path")
+-    end
+-end
+-
+-if mpv_path == "mpv" and os_name == "darwin" and unique then
+-    -- TODO: look into ~~osxbundle/
+-    mpv_path = string.gsub(subprocess({"ps", "-o", "comm=", "-p", tostring(unique)}).stdout, "[\n\r]", "")
+-    if mpv_path ~= "mpv" then
+-        mpv_path = string.gsub(mpv_path, "/mpv%-bundle$", "/mpv")
+-        local mpv_bin = mp.utils.file_info("/usr/local/mpv")
+-        if mpv_bin and mpv_bin.is_file then
+-            mpv_path = "/usr/local/mpv"
+-        else
+-            local mpv_app = mp.utils.file_info("/Applications/mpv.app/Contents/MacOS/mpv")
+-            if mpv_app and mpv_app.is_file then
+-                mp.msg.warn("symlink mpv to fix Dock icons: `sudo ln -s /Applications/mpv.app/Contents/MacOS/mpv /usr/local/mpv`")
+-            else
+-                mp.msg.warn("drag to your Applications folder and symlink mpv to fix Dock icons: `sudo ln -s /Applications/mpv.app/Contents/MacOS/mpv /usr/local/mpv`")
+-            end
+-        end
+-    end
++        mpv_path = mp.get_property_native("user-data/frontend/process-path") or mpv_path
++    end
++end
++
++if mpv_path == "mpv" and os_name == "darwin" then
++    local result = subprocess({"/bin/ps", "-o", "comm=", "-p", tostring(unique)})
++    local executable = result and result.stdout and result.stdout:match("^%s*(.-)%s*$") or ""
++    executable = executable:gsub("/mpv%-bundle$", "/mpv")
++    for _, candidate in ipairs({ executable, "/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/Applications/mpv.app/Contents/MacOS/mpv" }) do
++        local info = candidate:sub(1, 1) == "/" and mp.utils.file_info(candidate)
++        if info and info.is_file and candidate:match("/mpv$") then
++            mpv_path = candidate
++            break
++        end
++    end
++elseif mpv_path ~= "mpv" then
++    mpv_path = mp.command_native({"expand-path", mpv_path}) or mpv_path
+ end
+ 
+ local function vf_string(filters, full)
+@@ -489,7 +491,7 @@
+     rtx_hdr = properties["video-params"] and properties["video-params"]["gamma"] == "bt.1886" and properties["video-out-params"] and properties["video-out-params"]["gamma"] ~= "bt.1886"
+ 
+     if is_windows and dir then dir = dir:gsub("\\", "/") end
+-    if cache_state then cached_ranges = cache_state["seekable-ranges"] end
++    cached_ranges = cache_state and cache_state["seekable-ranges"] or {}
+ 
+     disabled = (w or 0) == 0 or (h or 0) == 0 or
+         has_vid == 0 or
+@@ -517,22 +519,58 @@
+ end
+ 
+ local function remove_thumbnail_files()
+-    if file then
+-        file:close()
+-        file = nil
+-        file_bytes = 0
+-    end
++    os.remove(options.thumbnail..".tmp")
+     os.remove(options.thumbnail)
+     os.remove(options.thumbnail..".bgra")
+ end
+ 
+ local activity_timer
+ 
++local function proxy_thumb_url()
++    local url = mp.get_property_native("user-data/stream-cache/thumb-url")
++    local open_url = mp.get_property("stream-open-filename")
++    if type(url) == "string" and open_url and url:match("^http://127%.0%.0%.1:%d+/stream/%d+%?role=thumb$")
++        and url == open_url:gsub("%?role=main$", "?role=thumb") then
++        return url
++    end
++end
++
++local function clean_worker_files(output, socket)
++    os.remove(output)
++    if not is_windows then
++        os.remove(socket)
++        os.remove(socket .. ".run")
++    end
++end
++
++local function stop_worker()
++    if not spawned then return end
++    spawn_gen = spawn_gen + 1
++    if worker_handle and mp.abort_async_command then
++        mp.abort_async_command(worker_handle)
++    elseif pre_0_30_0 then
++        run("quit")
++    end
++    close_ipc_file()
++    clean_worker_files(worker_output, options.socket)
++    worker_handle, worker_output = nil, nil
++    spawned, spawn_waiting = false, false
++    spawned_thumb_url = nil
++    seek_dispatched_at = nil
++end
++
++local function can_seek_network(time, url)
++    return not options.network_cached_only or not is_network_stream() or
++        (url ~= nil and (mp.get_property_native("user-data/stream-cache/thumb-policy") == "on_demand" or is_time_cached(time)))
++end
++
+ local function spawn(time)
+-    if disabled then return end
+-
+-    local path = properties["path"]
+-    if path == nil then return end
++    if disabled or force_disabled or spawned then return end
++
++    local path = mp.get_property("path")
++    if not path or path == "" then return end
++    local url = is_network_stream() and proxy_thumb_url() or nil
++    if not can_seek_network(time, url) then return end
+ 
+     if options.quit_after_inactivity > 0 then
+         if show_thumbnail or activity_timer:is_enabled() then
+@@ -542,11 +580,10 @@
+     end
+ 
+     local open_filename = properties["stream-open-filename"]
+-    local proxy_thumb_url = properties["user-data/stream-cache/thumb-url"]
+-    local using_local_cache_proxy = properties["demuxer-via-network"] and proxy_thumb_url and proxy_thumb_url ~= ""
++    local using_local_cache_proxy = url ~= nil
+     local ytdl = open_filename and properties["demuxer-via-network"] and path ~= open_filename
+     if using_local_cache_proxy then
+-        path = proxy_thumb_url
++        path = url
+     elseif ytdl then
+         path = open_filename
+     end
+@@ -556,13 +593,11 @@
+ 
+     spawn_gen = spawn_gen + 1
+     local my_gen = spawn_gen
+-    if os_name == "windows" then
+-        -- Allocate a unique named pipe per worker generation to avoid ERROR_ACCESS_DENIED (0x80070005)
+-        -- when a previous worker is still shutting down during rapid resize/restart.
+-        options.socket = base_socket .. "_" .. tostring(my_gen)
+-        if options.direct_io then
+-            winapi.socket_wc = winapi.MultiByteToWideChar("\\\\.\\pipe\\" .. options.socket)
+-        end
++    options.socket = base_socket .. "_" .. tostring(my_gen)
++    local socket = options.socket
++    local output = options.thumbnail .. ".worker-" .. tostring(my_gen)
++    if options.direct_io then
++        winapi.socket_wc = winapi.MultiByteToWideChar("\\\\.\\pipe\\" .. socket)
+     end
+ 
+     local vid = properties["vid"]
+@@ -581,11 +616,14 @@
+         "--vf="..vf_string(filters_all, true), "--audio-pitch-correction=no", "--deinterlace=no",
+         "--zimg-scaler=bilinear", "--zimg-fast=yes",
+         "--video-rotate="..last_rotate,
+-        "--ovc=rawvideo", "--of=image2", "--ofopts=update=1", "--ocopy-metadata=no", "--o="..options.thumbnail
++        "--ovc=rawvideo", "--of=image2", "--ofopts=update=1", "--ocopy-metadata=no", "--o="..output
+     }
+     if using_local_cache_proxy then
+-        table.insert(args, "--http-proxy=")
++        table.insert(args, "--stream-lavf-o=http_proxy=")
+         table.insert(args, "--cache=no")
++        if mp.get_property_native("options/curl-enabled") ~= nil then
++            table.insert(args, "--curl-enabled=no")
++        end
+     end
+ 
+     if mp.get_property_native("load-console") ~= nil then
+@@ -626,22 +664,18 @@
+         if media_controls ~= nil then
+             table.insert(args, "--media-controls=no")
+         end
+-    elseif not script_written then
+-        local client_script_path = options.socket..".run"
+-        local script = io.open(client_script_path, "w+")
+-        if script == nil then
+-            mp.msg.error("client script write failed")
++    else
++        local client_script_path = socket .. ".run"
++        local script = io.open(client_script_path, "w")
++        local wrote = script and script:write(string.format(client_script, "'" .. socket:gsub("'", "'\\''") .. "'"))
++        local closed = script and script:close()
++        local chmod = wrote and closed and subprocess({"/bin/chmod", "+x", client_script_path}, false)
++        if not chmod or chmod.status ~= 0 then
++            clean_worker_files(output, socket)
++            mp.msg.error("thumbfast: could not prepare IPC helper")
+             return
+-        else
+-            script_written = true
+-            script:write(string.format(client_script, options.socket))
+-            script:close()
+-            subprocess({"chmod", "+x", client_script_path}, false)
+-            table.insert(args, "--scripts="..client_script_path)
+-        end
+-    else
+-        local client_script_path = options.socket..".run"
+-        table.insert(args, "--scripts="..client_script_path)
++        end
++        table.insert(args, "--scripts=" .. client_script_path)
+     end
+ 
+     table.insert(args, "--")
+@@ -649,39 +683,38 @@
+ 
+     spawned = true
+     spawn_waiting = true
+-    spawned_thumb_url = using_local_cache_proxy and proxy_thumb_url or nil
++    worker_output = output
++    spawned_thumb_url = url
+     spawn_started_at = mp.get_time()
+     seek_dispatched_at = spawn_started_at
+     last_seek_call_at = spawn_started_at
+     dispatched_seek_time = time
+     last_ready_seek_time = nil
+ 
+-    subprocess(args, true,
++    worker_handle = subprocess(args, true,
+         function(success, result)
+-            local is_current = (my_gen == spawn_gen)
++            clean_worker_files(output, socket)
++            if my_gen ~= spawn_gen then return end
+             local was_waiting = spawn_waiting
+-            if is_current then
+-                spawned = false
+-                spawn_waiting = false
+-                spawned_thumb_url = nil
+-                seek_dispatched_at = nil
+-                close_ipc_file()
+-            end
+-            if is_current and was_waiting and not show_thumbnail and is_network_stream() then
+-                if prewarm_retries < 3 then
+-                    prewarm_retries = prewarm_retries + 1
+-                    prewarm_retry_after = mp.get_time() + 3.0
+-                    prewarm_triggered = false
+-                end
+-            end
+-            if is_current and was_waiting and show_thumbnail and is_network_stream() then
+-                file_timer:kill()
+-                seek_timer:kill()
++            spawned, spawn_waiting = false, false
++            spawned_thumb_url, worker_output, worker_handle = nil, nil, nil
++            seek_dispatched_at = nil
++            last_seek_time = nil
++            close_ipc_file()
++            file_timer:kill()
++            seek_timer:kill()
++            if was_waiting and not show_thumbnail and is_network_stream() and prewarm_retries < 3 then
++                prewarm_retries = prewarm_retries + 1
++                prewarm_retry_after = mp.get_time() + 3.0
++                prewarm_triggered = false
++            end
++            if show_thumbnail then
+                 remove_bitmap_overlay()
+                 show_status_overlay("缩略图暂不可用")
+             end
+-            if is_current and was_waiting and (success == false or (result.status ~= 0 and result.status ~= -2)) then
+-                mp.msg.error("mpv subprocess create failed")
++            local status = result and result.status
++            if (not success or status ~= 0) and not (result and result.killed_by_us) then
++                mp.msg.error("thumbfast: worker exited (" .. tostring(result and result.error_string or status) .. ")")
+                 if not spawn_working then -- notify users of required configuration
+                     if options.mpv_path == "mpv" then
+                         if properties["current-vo"] == "libmpv" then
+@@ -705,7 +738,7 @@
+                         mp.commandv("script-message-to", "implay", "show-message", "thumbfast", "Set mpv_path=PATH_TO_ImPlay in thumbfast config:\n" .. string.gsub(mp.command_native({"expand-path", "~~/script-opts/thumbfast.conf"}), "[/\\]", path_separator).."\nand restart ImPlay")
+                     end
+                 end
+-            elseif success == true and (result.status == 0 or result.status == -2) then
++            elseif success and status == 0 then
+                 if not spawn_working and properties["current-vo"] == "libmpv" and options.mpv_path ~= mpv_path then
+                     mp.commandv("script-message-to", "implay", "show-message", "thumbfast initial setup", "Set mpv_path=ImPlay in thumbfast config:\n" .. string.gsub(mp.command_native({"expand-path", "~~/script-opts/thumbfast.conf"}), "[/\\]", path_separator).."\nand restart ImPlay")
+                 end
+@@ -715,7 +748,7 @@
+     )
+ end
+ 
+-local function run(command)
++run = function(command)
+     if not spawned then return end
+ 
+     if options.direct_io then
+@@ -801,6 +834,7 @@
+ end
+ 
+ local function real_res(req_w, req_h, filesize)
++    if filesize <= 0 or filesize % 4 ~= 0 then return nil end
+     local count = filesize / 4
+     local diff = (req_w * req_h) - count
+ 
+@@ -817,9 +851,9 @@
+             long_side, short_side = req_h, req_w
+         end
+         for a = short_side, short_side - threshold, -1 do
+-            if count % a == 0 then
++            if a > 0 and count % a == 0 then
+                 local b = count / a
+-                if long_side - b < threshold then
++                if b > 0 and math.abs(long_side - b) < threshold then
+                     if req_h < req_w then return b, a else return a, b end
+                 end
+             end
+@@ -833,11 +867,11 @@
+         os.remove(to)
+     end
+     -- move the file because it can get overwritten while overlay-add is reading it, and crash the player
+-    os.rename(from, to)
++    return os.rename(from, to)
+ end
+ 
+ is_network_stream = function()
+-    return properties["demuxer-via-network"] == true or is_protocol(properties["path"])
++    return mp.get_property_bool("demuxer-via-network", false) or is_protocol(mp.get_property("path"))
+ end
+ 
+ show_status_overlay = function(text)
+@@ -884,13 +918,10 @@
+     local fout = io.open(tmp, "wb")
+     if not fout then return false end
+     local ok = fout:write(data)
+-    fout:close()
+-    if not ok then
+-        os.remove(tmp)
+-        return false
+-    end
+-    move_file(tmp, dst)
+-    return true
++    local closed = fout:close()
++    if ok and closed and move_file(tmp, dst) then return true end
++    os.remove(tmp)
++    return false
+ end
+ 
+ local function frame_cache_get(t)
+@@ -959,7 +990,7 @@
+     frame_cache_seq = 0
+ end
+ 
+-local function is_time_cached(target_time)
++is_time_cached = function(target_time)
+     local cache_state = mp.get_property_native("demuxer-cache-state") or properties["demuxer-cache-state"]
+     local ranges = cache_state and cache_state["seekable-ranges"]
+     if type(ranges) ~= "table" or #ranges == 0 then
+@@ -984,12 +1015,12 @@
+ end
+ 
+ local function seek(fast)
+-    if last_seek_time then
++    if last_seek_time and can_seek_network(last_seek_time, proxy_thumb_url()) then
+         local use_fast_network = is_network_stream() and (options.network_fast_seek_only or adaptive_fast_seek)
+         local force_fast = fast
+             or use_fast_network
+             or is_uncached_on_demand_seek(last_seek_time)
+-        os.remove(options.thumbnail)
++        if worker_output then os.remove(worker_output) end
+         dispatched_seek_time = last_seek_time
+         last_ready_seek_time = nil
+         local now_t = mp.get_time()
+@@ -1050,14 +1081,14 @@
+     -- validity but before actually moving the file, so move to a temporary
+     -- location before validity check to make sure everything stays consistant
+     -- and valid thumbnails don't get overwritten by invalid ones
++    if not worker_output then return false end
+     local tmp = options.thumbnail..".tmp"
+-    move_file(options.thumbnail, tmp)
++    if not move_file(worker_output, tmp) then return false end
+     local finfo = mp.utils.file_info(tmp)
+     if not finfo then return false end
+-    spawn_waiting = false
+     local w, h = real_res(effective_w, effective_h, finfo.size)
+-    if w then -- only accept valid thumbnails
+-        move_file(tmp, options.thumbnail..".bgra")
++    if w and move_file(tmp, options.thumbnail..".bgra") then
++        spawn_waiting = false
+ 
+         real_w, real_h = w, h
+         if real_w and (real_w ~= last_real_w or real_h ~= last_real_h) then
+@@ -1099,6 +1130,7 @@
+         return true
+     end
+ 
++    os.remove(tmp)
+     return false
+ end
+ 
+@@ -1108,22 +1140,18 @@
+         draw(real_w, real_h, script_name)
+         return
+     end
+-    if show_thumbnail and spawned and is_network_stream() then
++    if spawned then
+         local now_t = mp.get_time()
++        local network = is_network_stream()
+         local is_on_demand = properties["user-data/stream-cache/thumb-policy"] == "on_demand"
+-        local initial_limit = is_on_demand and 8.0 or 6.0
+-        local seek_limit = is_on_demand and 8.0 or 2.5
++        local initial_limit = (not network or is_on_demand) and 8.0 or 6.0
++        local seek_limit = (not network or is_on_demand) and 8.0 or 2.5
+         local stalled_initial = spawn_waiting and spawn_started_at and (now_t - spawn_started_at) > initial_limit
+         local stalled_seek = (not spawn_waiting) and (last_ready_seek_time == nil)
+             and seek_dispatched_at and (now_t - seek_dispatched_at) > seek_limit
+         if stalled_initial or stalled_seek then
+-            run("quit")
+-            close_ipc_file()
+-            spawned = false
+-            spawn_waiting = false
+-            spawned_thumb_url = nil
+-            seek_dispatched_at = nil
+-            if network_stall_retries < 1 and last_seek_time ~= nil then
++            stop_worker()
++            if show_thumbnail and network and network_stall_retries < 1 and last_seek_time ~= nil then
+                 network_stall_retries = network_stall_retries + 1
+                 if options.network_adaptive_fast_seek and not options.network_fast_seek_only and not adaptive_fast_seek then
+                     adaptive_fast_seek = true
+@@ -1131,9 +1159,11 @@
+                 end
+                 mp.msg.warn("thumbfast: network subprocess stalled without output, restarting")
+                 spawn(last_seek_time)
+-            else
+-                mp.msg.warn("thumbfast: network thumbnail timed out without output")
++            end
++            if not spawned then
++                mp.msg.warn("thumbfast: thumbnail timed out without output")
+                 file_timer:kill()
++                last_seek_time = nil
+                 seek_timer:kill()
+                 remove_bitmap_overlay()
+                 show_status_overlay("缩略图暂不可用")
+@@ -1158,10 +1188,7 @@
+     if not properties["video-out-params"] or dirty then
+         return
+     end
+-    local proxy_thumb_url = properties["user-data/stream-cache/thumb-url"]
+-    if not proxy_thumb_url or proxy_thumb_url == "" then
+-        return
+-    end
++    if not proxy_thumb_url() then return end
+     if not effective_w or not effective_h or effective_w <= 0 or effective_h <= 0 then
+         return
+     end
+@@ -1176,6 +1203,7 @@
+             local prewarm_time = math.min(r.start + 0.5, math.max(r.start, r["end"] - 0.3))
+             prewarm_triggered = true
+             spawn(prewarm_time)
++            if not spawned then prewarm_retry_after = mp.get_time() + 3.0; prewarm_triggered = false end
+             if spawned and not file_timer:is_enabled() then
+                 file_timer:resume()
+             end
+@@ -1214,11 +1242,7 @@
+         activity_timer:resume()
+         return
+     end
+-    run("quit")
+-    close_ipc_file()
+-    spawned = false
+-    spawn_waiting = false
+-    spawned_thumb_url = nil
++    stop_worker()
+     real_w, real_h = nil, nil
+     clear()
+ end
+@@ -1229,13 +1253,7 @@
+ local function on_dwell_timeout()
+     local target_time = dwell_time
+     dwell_time = nil
+-    if disabled or target_time == nil then return end
+-    if properties["user-data/stream-cache/thumb-policy"] ~= "on_demand" then
+-        if is_network_stream() and options.network_cached_only and not is_time_cached(target_time) then
+-            show_status_overlay("未缓冲")
+-            return
+-        end
+-    end
++    if disabled or target_time == nil or not can_seek_network(target_time, proxy_thumb_url()) then return end
+     show_thumbnail = true
+     last_seek_time = target_time
+     if options.quit_after_inactivity > 0 then
+@@ -1254,12 +1272,7 @@
+             and seek_dispatched_at and (now_t - seek_dispatched_at) > seek_limit
+         if stalled_initial or stalled_seek then
+             mp.msg.warn("thumbfast: network subprocess stalled without output, restarting")
+-            run("quit")
+-            close_ipc_file()
+-            spawned = false
+-            spawn_waiting = false
+-            spawned_thumb_url = nil
+-            seek_dispatched_at = nil
++            stop_worker()
+         end
+     end
+     -- Do not call draw() here so stale .bgra does not cover the "加载中…" status hint
+@@ -1268,7 +1281,7 @@
+     else
+         request_seek()
+     end
+-    if not file_timer:is_enabled() then file_timer:resume() end
++    if spawned and not file_timer:is_enabled() then file_timer:resume() end
+ end
+ 
+ dwell_timer = mp.add_timeout(math.max(0.05, (options.network_uncached_dwell_ms or 600) / 1000), on_dwell_timeout)
+@@ -1280,13 +1293,20 @@
+         clear()
+         return
+     end
++    if options.network_cached_only and is_network_stream() and not proxy_thumb_url() then
++        clear()
++        return
++    end
+ 
+     time = tonumber(time)
+-    if time == nil then return end
++    if time == nil or time ~= time or time < 0 or time == math.huge then return end
+ 
+     if r_x == "" or r_y == "" then
+         x, y = nil, nil
+     else
++        r_x, r_y = tonumber(r_x), tonumber(r_y)
++        if not r_x or not r_y or math.abs(r_x) == math.huge or math.abs(r_y) == math.huge
++            or r_x ~= r_x or r_y ~= r_y then return end
+         x, y = math.floor(r_x + 0.5), math.floor(r_y + 0.5)
+     end
+     script_name = script
+@@ -1314,7 +1334,7 @@
+ 
+     -- 2. Check uncached network range
+     if is_network_stream() and not is_time_cached(time) then
+-        local policy = properties["user-data/stream-cache/thumb-policy"]
++        local policy = mp.get_property_native("user-data/stream-cache/thumb-policy")
+         if policy == "on_demand" then
+             -- Keep an already-dispatched on_demand fetch alive if time did not change
+             if time == last_seek_time and show_thumbnail and not dwell_timer:is_enabled() then
+@@ -1376,15 +1396,13 @@
+         activity_timer:resume()
+     end
+ 
+-    if time == last_seek_time then return end
++    if spawned and time == last_seek_time then return end
+     last_seek_time = time
+     network_stall_retries = 0
+     -- Self-heal: restart network subprocess if proxy thumb-url changed or if it stalled
+     -- on initial spawn (>3.0s) or on a subsequent seek (>2.5s without output).
+     if spawned and is_network_stream() then
+-        local current_proxy_url = properties["user-data/stream-cache/thumb-url"]
+-        local proxy_url_changed = current_proxy_url and current_proxy_url ~= ""
+-            and spawned_thumb_url ~= current_proxy_url
++        local proxy_url_changed = spawned_thumb_url ~= proxy_thumb_url()
+         local now_t = mp.get_time()
+         local is_on_demand = properties["user-data/stream-cache/thumb-policy"] == "on_demand"
+         local initial_limit = is_on_demand and 8.0 or 6.0
+@@ -1396,12 +1414,7 @@
+             mp.msg.warn(proxy_url_changed
+                 and "thumbfast: proxy thumb-url changed, restarting worker"
+                 or "thumbfast: network subprocess stalled without output, restarting")
+-            run("quit")
+-            close_ipc_file()
+-            spawned = false
+-            spawn_waiting = false
+-            spawned_thumb_url = nil
+-            seek_dispatched_at = nil
++            stop_worker()
+         end
+     end
+     if not spawned then
+@@ -1409,7 +1422,7 @@
+     else
+         request_seek()
+     end
+-    if not file_timer:is_enabled() then file_timer:resume() end
++    if spawned and not file_timer:is_enabled() then file_timer:resume() end
+ end
+ 
+ local function watch_changes()
+@@ -1445,11 +1458,11 @@
+         if resized then
+             -- mpv doesn't allow us to change output size
+             local seek_time = last_seek_time
+-            run("quit")
++            stop_worker()
+             clear()
+-            spawned = false
++            real_w, real_h = nil, nil
+             spawn(seek_time or mp.get_property_number("time-pos", 0))
+-            file_timer:resume()
++            if spawned then file_timer:resume() end
+         else
+             if rotate ~= last_rotate then
+                 run("set video-rotate "..rotate)
+@@ -1471,7 +1484,7 @@
+ 
+     if not spawned and not disabled and options.spawn_first and resized then
+         spawn(mp.get_property_number("time-pos", 0))
+-        file_timer:resume()
++        if spawned then file_timer:resume() end
+     end
+ 
+     try_network_prewarm()
+@@ -1488,6 +1501,8 @@
+ 
+ local function update_tracklist(name, value)
+     -- current-tracks shim
++    properties["current-tracks/video"] = nil
++    if type(value) ~= "table" then return end
+     for _, track in ipairs(value) do
+         if track.type == "video" and track.selected then
+             properties["current-tracks/video"] = track
+@@ -1505,6 +1520,7 @@
+             has_vid = 0
+             last_has_vid = 0
+             info(effective_w, effective_h)
++            stop_worker()
+             clear()
+             return
+         end
+@@ -1522,10 +1538,7 @@
+ end
+ 
+ local function file_load()
+-    if spawned then
+-        run("quit")
+-    end
+-    close_ipc_file()
++    stop_worker()
+     clear()
+     remove_bitmap_overlay(true)
+     clear_status_overlay()
+@@ -1533,9 +1546,7 @@
+     prewarm_triggered = false
+     prewarm_retries = 0
+     prewarm_retry_after = 0
+-    spawned = false
+-    spawn_waiting = false
+-    spawned_thumb_url = nil
++    remove_thumbnail_files()
+     network_stall_retries = 0
+     slow_seek_streak = 0
+     adaptive_fast_seek = false
+@@ -1559,13 +1570,9 @@
+ local function shutdown()
+     clear_status_overlay()
+     clear_frame_cache()
+-    run("quit")
++    stop_worker()
+     remove_thumbnail_files()
+-    close_ipc_file()
+-    if os_name ~= "windows" then
+-        os.remove(options.socket)
+-        os.remove(options.socket..".run")
+-    end
++    if temp_dir then os.remove(temp_dir) end
+ end
+ 
+ local function on_duration(prop, val)
+@@ -1595,25 +1602,22 @@
+ mp.observe_property("user-data/stream-cache/thumb-url", "native", function(name, value)
+     local prev = properties[name]
+     update_property(name, value)
+-    if value ~= prev and value and value ~= "" then
++    if value ~= prev then
+         network_stall_retries = 0
+         prewarm_triggered = false
+         prewarm_retries = 0
+         prewarm_retry_after = 0
+-        if spawned and spawned_thumb_url ~= value then
+-            mp.msg.info("thumbfast: proxy thumb-url changed, restarting worker")
+-            run("quit")
+-            close_ipc_file()
+-            spawned = false
+-            spawn_waiting = false
+-            spawned_thumb_url = nil
+-            seek_dispatched_at = nil
++        if spawned and spawned_thumb_url ~= proxy_thumb_url() then
++            stop_worker()
++            remove_bitmap_overlay()
++            remove_thumbnail_files()
++            real_w, real_h = nil, nil
+             last_ready_seek_time = nil
+         end
+         if not spawned and show_thumbnail and last_seek_time ~= nil then
+             clear_status_overlay()
+             spawn(last_seek_time)
+-            if not file_timer:is_enabled() then file_timer:resume() end
++            if spawned and not file_timer:is_enabled() then file_timer:resume() end
+             return
+         end
+     end
+@@ -1636,6 +1640,14 @@
+ mp.register_script_message("clear", clear)
+ 
+ mp.register_event("file-loaded", file_load)
++mp.register_event("end-file", function()
++    stop_worker()
++    clear()
++    clear_frame_cache()
++    remove_thumbnail_files()
++    real_w, real_h = nil, nil
++    if info_timer then info_timer:kill(); info_timer = nil end
++end)
+ mp.register_event("shutdown", shutdown)
+ 
+ mp.register_idle(watch_changes)

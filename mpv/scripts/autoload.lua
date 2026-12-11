@@ -64,6 +64,7 @@ options.read_options(o, nil, function(list)
     if list.directory_mode then
         validate_directory_mode()
     end
+    if list.ignore_patterns then split_patterns() end
 end)
 
 function Set (t)
@@ -445,6 +446,7 @@ function scan_dir(path, current_file, dir_mode, separator, dir_depth, total_file
         -- The current file could be a hidden file, ignoring it doesn't load other
         -- files from the current directory.
         local current = prefix .. v == current_file
+        if current then return true end
         if o.ignore_hidden and not current and string.match(v, "^%.") then
             return false
         end
@@ -494,6 +496,7 @@ function scan_dir(path, current_file, dir_mode, separator, dir_depth, total_file
 end
 
 function find_and_add_entries()
+    if mp.get_property_native('playback-abort') then return end
     local path = mp.get_property("path", "")
     local dir, filename = utils.split_path(path)
     msg.trace(("dir: %s, filename: %s"):format(dir, filename))
@@ -505,14 +508,14 @@ function find_and_add_entries()
         return
     end
 
-    local pathinfo = utils.file_info(path)
+    local pathinfo = utils.file_info(path, true)
     if pathinfo and pathinfo.is_dir then
         msg.debug("stopping: path is a directory")
         return
     end
 
     local pl_count = mp.get_property_number("playlist-count", 1)
-    this_ext = get_extension(filename)
+    local this_ext = (get_extension(filename) or ''):lower()
     -- check if this is a manually made playlist
     if (pl_count > 1 and autoloaded == nil) or
        (pl_count == 1 and EXTENSIONS[string.lower(this_ext)] == nil) then
@@ -526,18 +529,19 @@ function find_and_add_entries()
         end
     end
 
-    local extensions = {}
+    local extensions
     if o.same_type then
         if EXTENSIONS_VIDEO[string.lower(this_ext)] ~= nil then
             extensions = EXTENSIONS_VIDEO
         elseif EXTENSIONS_AUDIO[string.lower(this_ext)] ~= nil then
             extensions = EXTENSIONS_AUDIO
-        else
+        elseif EXTENSIONS_IMAGES[this_ext] then
             extensions = EXTENSIONS_IMAGES
         end
     else
         extensions = EXTENSIONS
     end
+    if not extensions then return end
 
     local pl = mp.get_property_native("playlist", {})
     local pl_current = mp.get_property_number("playlist-pos-1", 1)

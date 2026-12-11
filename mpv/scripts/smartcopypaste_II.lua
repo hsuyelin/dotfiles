@@ -1100,7 +1100,7 @@ function display_list(filter, sort, action)
 	if utils.shared_script_property_set then
 		utils.shared_script_property_set('smartcopypaste-menu-open', 'yes')
 	end
-	mp.set_property('user-data/smartcopypaste/menu-open', 'no')
+	mp.set_property('user-data/smartcopypaste/menu-open', 'yes')
 	if o.toggle_idlescreen then mp.commandv('script-message', 'osc-idlescreen', 'no', 'no_osd') end
 	list_drawn = true
 	if not search_active then get_list_keybinds() end

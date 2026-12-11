@@ -1,0 +1,1121 @@
+diff --git a/scripts/auto-save-state.lua b/scripts/auto-save-state.lua
+index 2c3cd6d..7e588fe 100644
+--- a/scripts/auto-save-state.lua
++++ b/scripts/auto-save-state.lua
+@@ -1,70 +1,22 @@
+--- Runs write-watch-later-config periodically
+-
+-local options = require 'mp.options'
+-local msg = require 'mp.msg'
+-
+-o = {
+-    save_interval = 60,
+-    percent_pos = 99,
+-}
+-options.read_options(o)
+-
+-local can_delete = true
+-local can_save = true
+-local path = nil -- only set after file success load, reset to nil when file unload.
+-
+-local function reset()
+-    path = nil
++-- Periodic checkpoints through mpv's single watch-later writer; never remove records.
++local o = {save_interval = 60, percent_pos = 99}
++require('mp.options').read_options(o, 'auto_save_state')
++local loaded, paused = false, false
++local function checkpoint()
++    if not loaded or not mp.get_property_bool('save-position-on-quit') then return end
++    local percent = mp.get_property_number('percent-pos')
++    if not percent or percent <= 0 or percent >= o.percent_pos or mp.get_property_bool('eof-reached') then return end
++    mp.commandv('write-watch-later-config')
+ end
+-
+--- set vars when file success load
+-local function init()
+-    path = mp.get_property("path")
++local timer = mp.add_periodic_timer(math.max(1, o.save_interval), checkpoint)
++timer:stop()
++local function update_timer()
++    if loaded and not paused then timer:resume() else timer:stop() end
+ end
+-
+-local function save()
+-    if not can_save then return end
+-    local watch_later_list = mp.get_property("watch-later-options", {})
+-    if mp.get_property_bool("save-position-on-quit") then
+-        msg.debug("saving state")
+-        if not watch_later_list:find("start") then
+-            mp.commandv("change-list", "watch-later-options", "append", "start")
+-        end
+-        mp.command("write-watch-later-config")
+-    end
+-end
+-
+-local function save_if_pause(_, pause)
+-    if pause then save() end
+-end
+-
+-local function pause_timer_while_paused(_, pause)
+-    if pause then timer:stop() else timer:resume() end
+-end
+-
+--- save watch-later-config when file unloading
+-local function save_or_delete()
+-    if not can_delete then return end
+-    local eof = mp.get_property_bool("eof-reached")
+-    local percent_pos = mp.get_property_number("percent-pos")
+-    if eof or percent_pos and (percent_pos == 0 or percent_pos >= o.percent_pos) then
+-        can_delete = true
+-        if path ~= nil then
+-            msg.debug("deleting state: percent_pos=0 or eof")
+-            mp.commandv("delete-watch-later-config", path)
+-        end
+-    elseif path ~= nil then
+-        save()
+-    end
+-    reset()
+-end
+-
+-mp.register_script_message("skip-delete-state", function() can_delete = false end)
+-
+-timer = mp.add_periodic_timer(o.save_interval, save)
+-mp.observe_property("pause", "bool", pause_timer_while_paused)
+-
+-mp.observe_property("pause", "bool", save_if_pause)
+-
+-mp.register_event("file-loaded", init)
+-mp.add_hook("on_unload", 50, save_or_delete) -- after mpv saving state
+\ No newline at end of file
++mp.observe_property('pause', 'bool', function(_, value)
++    if value and not paused then checkpoint() end
++    paused = value
++    update_timer()
++end)
++mp.register_event('file-loaded', function() loaded = true; update_timer() end)
++mp.add_hook('on_unload', 50, function() loaded = false; update_timer() end)
+diff --git a/scripts/fix-avsync.lua b/scripts/fix-avsync.lua
+index 3e4236b..e66ec99 100644
+--- a/scripts/fix-avsync.lua
++++ b/scripts/fix-avsync.lua
+@@ -1,32 +1,34 @@
+---[[
+-    Fixed A/V sync when switching the audio output device with using audio filters
+-    available at: https://github.com/dyphire/mpv-scripts
+-]]--
+-
+-local msg = require "mp.msg"
+-
+-local function is_protocol(path)
+-    return type(path) == 'string' and (path:find('^%a[%w.+-]-://') ~= nil or path:find('^%a[%w.+-]-:%?') ~= nil)
+-end
+-
+-
+-local function fix_avsync()
+-    local paused = mp.get_property_bool("pause")
+-    msg.info("fix A/V sync.")
+-    mp.commandv("frame-back-step")
+-    if paused then
+-        return
+-    else
+-        mp.set_property_bool("pause", false)
+-    end
+-end
+-
+-mp.observe_property("current-ao", "native", function(_, device)
+-    local aid = mp.get_property_number("aid")
+-    local has_af = mp.get_property("af", "") ~= ""
+-    local path = mp.get_property("path")
+-    local time = mp.get_property_native("time-pos")
+-    if device and aid and has_af and time > 0 and not is_protocol(path) then
+-        fix_avsync()
+-    end
++--[[
++    Fixed A/V sync when switching the audio output device with using audio filters
++    available at: https://github.com/dyphire/mpv-scripts
++]]--
++
++local msg = require "mp.msg"
++
++local function is_protocol(path)
++    return type(path) == 'string' and (path:find('^%a[%w.+-]-://') ~= nil or path:find('^%a[%w.+-]-:%?') ~= nil)
++end
++
++local function fix_avsync()
++    local paused = mp.get_property_bool("pause")
++    msg.info("fix A/V sync.")
++    mp.commandv("frame-back-step")
++    if paused then
++        return
++    else
++        mp.set_property_bool("pause", false)
++    end
++end
++
++local previous_ao
++mp.observe_property("current-ao", "native", function(_, device)
++    local aid = mp.get_property_number("aid")
++    local has_af = mp.get_property("af", "") ~= ""
++    local path = mp.get_property("path")
++    local time = mp.get_property_native("time-pos")
++    local changed = previous_ao ~= nil and device ~= previous_ao
++    previous_ao = device or previous_ao
++    if changed and device and aid and has_af and time and time > 0 and not is_protocol(path) then
++        fix_avsync()
++    end
+ end)
+\ No newline at end of file
+diff --git a/scripts/open_dialog.lua b/scripts/open_dialog.lua
+index a73813f..b7b9a82 100644
+--- a/scripts/open_dialog.lua
++++ b/scripts/open_dialog.lua
+@@ -1,43 +1,7 @@
+--- Copyright (c) 2022-2024 dyphire <qimoge@gmail.com>
+--- License: MIT
+--- link: https://github.com/dyphire/mpv-scripts
+-
+---[[
+-The script calls up a window in mpv to quickly load the folder/files/iso/clipboard (support url)/other subtitles/other audio tracks/other video tracks.
+-Usage, add bindings to input.conf:
+-key        script-message-to open_dialog import_folder
+-key        script-message-to open_dialog import_files
+-key        script-message-to open_dialog import_files <type>      # vid, aid, sid (video/audio/subtitle track)
+-key        script-message-to open_dialog import_clipboard
+-key        script-message-to open_dialog import_clipboard <type>  # vid, aid, sid (video/audio/subtitle track)
+-key        script-message-to open_dialog set_clipboard <text>     # text can be mpv properties as ${path}
+-
+-Also supports open dialog to select folder/files for other scripts.
+-Scripting Example:
+--- open a folder select dialog
+-mp.commandv('script-message-to', 'open_dialog', 'select_folder', mp.get_script_name())
+--- receive the selected folder reply
+-mp.register_script_message('select_folder_reply', function(folder_path)
+-    if folder_path and folder_path ~= '' then
+-        -- do something with folder_path
+-    end
+-end)
+--- open a xml file select dialog
+-mp.commandv('script-message-to', 'open_dialog', 'select_files', mp.get_script_name(), 'XML File|*.xml')
+--- receive the selected files reply
+-mp.register_script_message('select_files_reply', function(file_paths)
+-    for i, file_path in ipairs(utils.parse_json(file_paths)) do
+-        -- do something with file_path
+-    end
+-end)
+-
+-]]--
+-
+-local msg = require 'mp.msg'
+-local utils = require 'mp.utils'
+-local options = require 'mp.options'
+-
+-o = {
++-- Based on dyphire/mpv-scripts open_dialog (MIT). Native macOS dialogs run in
++-- a subprocess so playback and other mpv messages remain responsive.
++local utils = require('mp.utils')
++local o = {
+     video_types = '3g2,3gp,asf,avi,f4v,flv,h264,h265,m2ts,m4v,mkv,mov,mp4,mp4v,mpeg,mpg,ogm,ogv,rm,rmvb,ts,vob,webm,wmv,y4m',
+     audio_types = 'aac,ac3,aiff,ape,au,cue,dsf,dts,flac,m4a,mid,midi,mka,mp3,mp4a,oga,ogg,opus,spx,tak,tta,wav,weba,wma,wv',
+     image_types = 'apng,avif,bmp,gif,j2k,jp2,jfif,jpeg,jpg,jxl,mj2,png,svg,tga,tif,tiff,webp',
+@@ -45,297 +9,201 @@ o = {
+     playlist_types = 'm3u,m3u8,pls,cue',
+     iso_types = 'iso',
+ }
+-options.read_options(o)
+-
+-local function split(input)
+-    local ret = {}
+-    for str in string.gmatch(input, "([^,]+)") do
+-        ret[#ret + 1] = string.format("*.%s", str)
+-    end
+-    return ret
+-end
+-
+--- pre-defined file types
+-local file_types = {
+-    video = table.concat(split(o.video_types), ';'),
+-    audio = table.concat(split(o.audio_types), ';'),
+-    image = table.concat(split(o.image_types), ';'),
+-    iso = table.concat(split(o.iso_types), ';'),
+-    subtitle = table.concat(split(o.subtitle_types), ';'),
+-    playlist = table.concat(split(o.playlist_types), ';'),
++require('mp.options').read_options(o, 'open_dialog')
++local chooser = [[
++ObjC.import('AppKit');
++function run(argv) {
++    const folders = argv[0] === 'folder';
++    const extensions = JSON.parse(argv[1]);
++    const app = $.NSApplication.sharedApplication;
++    app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
++    const panel = $.NSOpenPanel.openPanel;
++    panel.canChooseFiles = !folders;
++    panel.canChooseDirectories = folders;
++    panel.allowsMultipleSelection = !folders;
++    if (argv[2]) panel.directoryURL = $.NSURL.fileURLWithPath(argv[2]);
++    if (extensions.length) panel.allowedFileTypes = extensions;
++    app.activateIgnoringOtherApps(true);
++    const paths = [];
++    if (panel.runModal === 1) {
++        const urls = panel.URLs;
++        for (let i = 0; i < urls.count; i++) paths.push(ObjC.unwrap(urls.objectAtIndex(i).path));
++    }
++    return JSON.stringify(paths);
+ }
+-
+-local powershell = nil
+-
+-local function pwsh_check()
+-    local arg = {"cmd", "/c", "pwsh", "--version"}
+-    local res = mp.command_native({name = "subprocess", capture_stdout = true, playback_only = false, args = arg})
+-    if res.status ~= 0 or res.stdout:match("^PowerShell") == nil then
+-        powershell = "powershell"
+-    else
+-        powershell = "pwsh"
+-    end
+-end
+-
+--- escapes a string so that it can be inserted into powershell as a string literal
+-local function escape_powershell(str)
+-    if not str then return '""' end
+-    str = str:gsub('[$"`]', '`%1'):gsub('“', '`%1'):gsub('”', '`%1')
+-    return '"'..str..'"'
+-end
+-
+-local function end_file(event)
+-    mp.unregister_event(end_file)
+-    if event["reason"] == "eof" or event["reason"] == "stop" or event["reason"] == "error" then
+-        local bd_device = mp.get_property_native("bluray-device")
+-        local dvd_device = mp.get_property_native("dvd-device")
+-        if event["reason"] == "error" and bd_device and bd_device ~= "" then
+-            loaded_fail = true
+-        else
+-            loaded_fail = false
++]]
++local clipboard_files = [[
++ObjC.import('AppKit');
++function run() {
++    const paths = [];
++    const items = $.NSPasteboard.generalPasteboard.pasteboardItems;
++    if (items && !items.isNil()) for (let i = 0; i < items.count; i++) {
++        const uri = items.objectAtIndex(i).stringForType('public.file-url');
++        if (uri && !uri.isNil()) {
++            const url = $.NSURL.URLWithString(uri);
++            if (url.isFileURL) paths.push(ObjC.unwrap(url.path));
++        }
++    }
++    return JSON.stringify(paths);
++}
++]]
++local dialog_active = false
++local function select(kind, extensions, callback)
++    if dialog_active then mp.osd_message('An Open dialog is already active'); callback({}); return end
++    dialog_active = true
++    local path = mp.get_property('path') or ''
++    local dir = ''
++    if path ~= '' and not path:match('^%a[%w.+-]*:') then
++        local absolute = mp.command_native({'normalize-path', path})
++        if absolute then dir = utils.split_path(absolute) end
++    end
++    mp.command_native_async({name = 'subprocess', playback_only = false, capture_stdout = true,
++        capture_stderr = true, args = {'/usr/bin/osascript', '-l', 'JavaScript', '-e', chooser, '--',
++            kind, #extensions == 0 and '[]' or utils.format_json(extensions), dir}}, function(ok, res)
++        dialog_active = false
++        local paths = ok and res and res.status == 0 and utils.parse_json(res.stdout)
++        if type(paths) ~= 'table' then
++            mp.msg.warn('Open dialog failed: ' .. tostring(res and (res.stderr ~= '' and res.stderr or res.error_string)))
++            mp.osd_message('Could not open the macOS file dialog')
++            paths = {}
+         end
+-        if bd_device then mp.set_property("bluray-device", "") end
+-        if dvd_device then mp.set_property("dvd-device", "") end
+-    end
+-end
+-
+--- open bluray iso or dir
+-local function open_bluray(path)
+-    mp.set_property('bluray-device', path)
+-    mp.commandv('loadfile', 'bd://')
+-end
+-
+--- open dvd iso or dir
+-local function open_dvd(path)
+-    mp.set_property('dvd-device', path)
+-    mp.commandv('loadfile', 'dvd://')
+-end
+-
+--- open folder
+-local function open_folder(path, i)
+-    local fpath, dir = utils.split_path(path)
+-    if utils.file_info(utils.join_path(path, "BDMV")) then
+-        open_bluray(path)
+-    elseif utils.file_info(utils.join_path(path, "VIDEO_TS")) then
+-        open_dvd(path)
+-    elseif dir:upper() == "BDMV" then
+-        open_bluray(fpath)
+-    elseif dir:upper() == "VIDEO_TS" then
+-        open_dvd(fpath)
+-    else
+-        mp.commandv('loadfile', path, i == 1 and 'replace' or 'append')
+-    end
+-end
+-
+--- open files
+-local function open_files(path, type, i, is_clip)
+-    local ext = string.match(path, "%.([^%.]+)$"):lower()
+-    if file_types['subtitle']:match(ext) then
+-        mp.commandv('sub-add', path, 'cached')
+-    elseif type == 'vid' and (not is_clip or (file_types['video']:match(ext) or file_types['image']:match(ext))) then
+-        mp.commandv('video-add', path, 'cached')
+-    elseif type == 'aid' and (not is_clip or file_types['audio']:match(ext)) then
+-        mp.commandv('audio-add', path, 'cached')
+-    elseif file_types['iso']:match(ext) then
+-        local idle = mp.get_property('idle')
+-        if idle ~= 'yes' then mp.set_property('idle', 'yes') end
+-        mp.register_event("end-file", end_file)
+-        open_bluray(path)
+-        mp.add_timeout(1.0, function()
+-            if idle ~= 'yes' then mp.set_property('idle', idle) end
+-            if loaded_fail then
+-                loaded_fail = false
+-                open_dvd(path)
++        callback(paths)
++    end)
++end
++
++local type_lists = {vid = o.video_types .. ',' .. o.image_types, aid = o.audio_types, sid = o.subtitle_types}
++local track_commands = {vid = 'video-add', aid = 'audio-add', sid = 'sub-add'}
++local function extensions(s, pattern)
++    local list = {}
++    for ext in (s or ''):gmatch(pattern) do list[#list + 1] = ext:lower() end
++    return list
++end
++local function has_extension(path, list)
++    local ext = path:match('%.([^./]+)$')
++    return ext and (',' .. list:lower() .. ','):find(',' .. ext:lower() .. ',', 1, true) ~= nil
++end
++local function disc(protocol, path, flags)
++    local option = protocol == 'bd' and 'bluray-device' or 'dvd-device'
++    return mp.command_native({'loadfile', protocol .. '://', flags, -1, {[option] = path}})
++end
++local function load_paths(paths, track)
++    local loaded, added
++    local function record(entry)
++        loaded = loaded or (entry and entry.playlist_entry_id)
++    end
++    local subtitles = {}
++    for _, path in ipairs(paths) do
++        local scheme = path:match('^(%a[%w.+-]*)://')
++        local info = not scheme and utils.file_info(path)
++        local flags = loaded and 'append' or 'replace'
++        if track_commands[track] and ((info and info.is_file) or scheme) then
++            added = mp.commandv(track_commands[track], path, 'cached') or added
++        elseif info and info.is_dir then
++            local dir = path:gsub('/+$', '')
++            local parent, name = utils.split_path(dir)
++            if utils.file_info(utils.join_path(path, 'BDMV')) or name:upper() == 'BDMV' then
++                record(disc('bd', name:upper() == 'BDMV' and parent or path, flags))
++            elseif utils.file_info(utils.join_path(path, 'VIDEO_TS')) or name:upper() == 'VIDEO_TS' then
++                record(disc('dvd', name:upper() == 'VIDEO_TS' and parent or path, flags))
++            else
++                record(mp.command_native({'loadfile', path, flags}))
+             end
+-        end)
+-    else
+-        mp.commandv('loadfile', path, i == 1 and 'replace' or 'append')
+-    end
+-end
+-
+-local function select_folder()
+-    if not powershell then pwsh_check() end
+-    local powershell_script = string.format([[&{
+-        Add-Type -AssemblyName System.Windows.Forms
+-        $fbd = New-Object System.Windows.Forms.FolderBrowserDialog
+-        $fbd.RootFolder = "Desktop"
+-        $fbd.ShowNewFolderButton = $true
+-        $owner = New-Object System.Windows.Forms.NativeWindow
+-        $owner.AssignHandle((Get-Process -Id %d).MainWindowHandle)
+-        try {
+-            if ($fbd.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+-                $u8 = [System.Text.Encoding]::UTF8
+-                $out = [Console]::OpenStandardOutput()
+-                $selectedFolder = $fbd.SelectedPath
+-                $u8selectedFolder = $u8.GetBytes("$selectedFolder`n")
+-                $out.Write($u8selectedFolder, 0, $u8selectedFolder.Length)
+-            }
+-        } finally {
+-            $owner.ReleaseHandle()
+-            $fbd.Dispose()
+-        }
+-    }]], mp.get_property_number('pid'))
+-    local res = mp.command_native({
+-        name = 'subprocess',
+-        playback_only = false,
+-        capture_stdout = true,
+-        args = { powershell, '-NoProfile', '-Command', powershell_script },
+-    })
+-    if res.status ~= 0 then
+-        mp.osd_message("Failed to open folder dialog.")
+-        return nil
+-    end
+-    local folder_path = res.stdout:match("(.-)[\r\n]?$") -- Trim any trailing newline
+-    return folder_path
+-end
+-
+-local function select_files(filter)
+-    if not powershell then pwsh_check() end
+-    local powershell_script = string.format([[&{
+-        Add-Type -AssemblyName System.Windows.Forms
+-        $ofd = New-Object System.Windows.Forms.OpenFileDialog
+-        $ofd.Multiselect = $true
+-        $ofd.Filter = %s
+-        $owner = New-Object System.Windows.Forms.NativeWindow
+-        $owner.AssignHandle((Get-Process -Id %d).MainWindowHandle)
+-        try {
+-            if ($ofd.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+-                $u8 = [System.Text.Encoding]::UTF8
+-                $out = [Console]::OpenStandardOutput()
+-                ForEach ($filename in $ofd.FileNames) {
+-                    $u8filename = $u8.GetBytes("$filename`n")
+-                    $out.Write($u8filename, 0, $u8filename.Length)
+-                }
+-            }
+-        } finally {
+-            $owner.ReleaseHandle()
+-            $ofd.Dispose()
+-        }
+-    }]], escape_powershell(filter), mp.get_property_number('pid'))
+-    local res = mp.command_native({
+-        name = 'subprocess',
+-        playback_only = false,
+-        capture_stdout = true,
+-        args = { powershell, '-NoProfile', '-Command', powershell_script },
+-    })
+-    local file_paths = {}
+-    if res.status ~= 0 then
+-        mp.osd_message("Failed to open files dialog.")
+-        return file_paths
+-    end
+-    for file_path in string.gmatch(res.stdout, '[^\r\n]+') do
+-        table.insert(file_paths, file_path)
+-    end
+-    return file_paths
+-end
+-
+--- import folder
+-local function import_folder()
+-    local folder_path = select_folder()
+-    if folder_path and folder_path ~= '' then open_folder(folder_path, 1) end
+-end
+-
+--- import files
+-local function import_files(type)
+-    local filter = ''
+-    if type == 'vid' then
+-        filter = string.format("Video Files|%s|Image Files|%s", file_types['video'], file_types['image'])
+-    elseif type == 'aid' then
+-        filter = string.format("Audio Files|%s", file_types['audio'])
+-    elseif type == 'sid' then
+-        filter = string.format("Subtitle Files|%s", file_types['subtitle'])
+-    else
+-        filter = string.format("All Files (*.*)|*.*|Video Files|%s|Audio Files|%s|Image Files|%s|ISO Files|%s|Subtitle Files|%s|Playlist Files|%s",
+-            file_types['video'], file_types['audio'], file_types['image'], file_types['iso'], file_types['subtitle'], file_types['playlist'])
+-    end
+-    for i, file_path in ipairs(select_files(filter)) do
+-        open_files(file_path, type, i, false)
+-    end
+-end
+-
+--- Returns a string of UTF-8 text from the clipboard
+-local function get_clipboard()
+-    if mp.get_property('clipboard-backends') ~= nil or mp.get_property_bool('clipboard-enable') then
+-        return mp.get_property('clipboard/text', '')
+-    end
+-    local res = mp.command_native({
+-        name = 'subprocess',
+-        playback_only = false,
+-        capture_stdout = true,
+-        args = { 'powershell', '-NoProfile', '-Command', [[& {
+-            Trap {
+-                Write-Error -ErrorRecord $_
+-                Exit 1
+-            }
+-            $clip = Get-Clipboard -Raw -Format Text -TextFormatType UnicodeText
+-            if (-not $clip) {
+-                $clip = Get-Clipboard -Raw -Format FileDropList
+-            }
+-            $u8clip = [System.Text.Encoding]::UTF8.GetBytes($clip)
+-            [Console]::OpenStandardOutput().Write($u8clip, 0, $u8clip.Length)
+-        }]] }
+-    })
+-    if not res.error then
+-        return res.stdout
++        elseif info and info.is_file and has_extension(path, o.subtitle_types) then
++            subtitles[#subtitles + 1] = path
++        elseif info and info.is_file and has_extension(path, o.iso_types) then
++            local entry = disc('bd', path, flags)
++            if entry and #paths == 1 then
++                local function fallback(event)
++                    if event.playlist_entry_id ~= entry.playlist_entry_id then return end
++                    mp.unregister_event(fallback)
++                    if event.reason == 'error' then disc('dvd', path, 'replace') end
++                end
++                mp.register_event('end-file', fallback)
++            end
++            record(entry)
++        elseif (info and info.is_file) or scheme then
++            record(mp.command_native({'loadfile', path, flags}))
++        end
+     end
+-    return ''
+-end
+-
+--- open files from clipboard
+-local function open_clipboard(path, type, i)
+-    local path = path:gsub("^[\'\"]", ""):gsub("[\'\"]$", ""):gsub('^%s+', ''):gsub('%s+$', '')
+-    if path:find('^%a[%w.+-]-://') then
+-        mp.commandv('loadfile', path, i == 1 and 'replace' or 'append')
+-    else
+-        local meta = utils.file_info(path)
+-        if not meta then
+-            mp.osd_message('Clipboard path is invalid')
+-            msg.warn('Clipboard path is invalid')
+-        elseif meta.is_dir then
+-            open_folder(path, i)
+-        elseif meta.is_file then
+-            open_files(path, type, i, true)
++    if #subtitles > 0 then
++        local function add_subtitles()
++            for _, path in ipairs(subtitles) do mp.commandv('sub-add', path, 'cached') end
++        end
++        if loaded then
++            local on_load, on_end
++            local function cleanup()
++                mp.unregister_event(on_load)
++                mp.unregister_event(on_end)
++            end
++            on_load = function()
++                local pos = mp.get_property_number('playlist-playing-pos', -1)
++                if loaded == mp.get_property_number('playlist/' .. pos .. '/id') then
++                    add_subtitles()
++                    cleanup()
++                end
++            end
++            on_end = function(event)
++                if event.playlist_entry_id == loaded then cleanup() end
++            end
++            mp.register_event('file-loaded', on_load)
++            mp.register_event('end-file', on_end)
+         else
+-            mp.osd_message('Clipboard path is invalid')
+-            msg.warn('Clipboard path is invalid')
++            add_subtitles()
+         end
+-    end
+-end
+-
+--- import clipboard
+-local function import_clipboard(type)
+-    local clip = get_clipboard()
+-    if clip ~= '' then
+-        local i = 0
+-        for path in string.gmatch(clip, '[^\r\n]+') do
+-            i = i + 1
+-            open_clipboard(path, type, i)
++        added = true
++    end
++    if #paths > 0 and not (loaded or added) then mp.osd_message('No playable files or URLs selected') end
++end
++local allowed_url = {http = true, https = true, ftp = true, ftps = true, sftp = true, smb = true, rtmp = true, rtmps = true}
++local function valid_clipboard_path(path)
++    if path:find('%z') then return end
++    if path:match('^file:///') then path = path:sub(8):gsub('%%(%x%x)', function(hex) return string.char(tonumber(hex, 16)) end) end
++    if not path:find('%z') and utils.file_info(path) then return path end
++    local scheme, host = path:match('^(%a[%w.+-]*)://([^/]+)')
++    if scheme and allowed_url[scheme:lower()] and host ~= '' and not path:find('[%s%c]') then return path end
++end
++local function import_clipboard(track)
++    local result = mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true,
++        args = {'/usr/bin/osascript', '-l', 'JavaScript', '-e', clipboard_files}})
++    local parsed = result and result.status == 0 and utils.parse_json(result.stdout)
++    local paths = type(parsed) == 'table' and parsed or {}
++    if #paths == 0 then
++        mp.commandv('update-clipboard', 'text')
++        local text = mp.get_property('clipboard/text', '')
++        local exact = valid_clipboard_path(text)
++        if exact then paths[1] = exact else
++            for raw in text:gmatch('[^\r\n]+') do
++                local value = raw:match('^%s*(.-)%s*$')
++                local quote = value:sub(1, 1)
++                if (quote == '"' or quote == "'") and quote == value:sub(-1) then value = value:sub(2, -2) end
++                local path = valid_clipboard_path(value)
++                if path then paths[#paths + 1] = path end
++            end
+         end
+-    else
+-        mp.osd_message('Clipboard is empty')
+-        msg.warn('Clipboard is empty')
+     end
++    if #paths == 0 then mp.osd_message('Clipboard contains no playable paths or URLs'); return end
++    load_paths(paths, track)
+ end
+-
+--- sets the contents of the clipboard to the given string
+-local function set_clipboard(text)
+-    msg.verbose('setting clipboard text:', text)
+-    if mp.get_property('clipboard-backends') ~= nil or mp.get_property_bool('clipboard-enable') then
+-        mp.commandv('set', 'clipboard/text', text)
+-    else
+-        mp.commandv('run', 'powershell', '-NoProfile', '-command', 'set-clipboard', escape_powershell(text))
+-    end
+-end
+-
+-mp.register_script_message('import_folder', import_folder)
+-mp.register_script_message('import_files', import_files)
++mp.register_script_message('import_folder', function() select('folder', {}, load_paths) end)
++mp.register_script_message('import_files', function(track)
++    select('file', extensions(type_lists[track], '[^,%s]+'), function(paths) load_paths(paths, track) end)
++end)
+ mp.register_script_message('import_clipboard', import_clipboard)
+-mp.register_script_message('set_clipboard', set_clipboard)
+-mp.register_script_message('select_folder', function(script_name)
+-    local folder_path = select_folder()
+-    mp.commandv('script-message-to', script_name, 'select_folder_reply', folder_path)
++mp.register_script_message('set_clipboard', function(text) mp.set_property('clipboard/text', text or '') end)
++mp.register_script_message('select_folder', function(script)
++    if script and script ~= '' then
++        select('folder', {}, function(paths) mp.commandv('script-message-to', script, 'select_folder_reply', paths[1] or '') end)
++    end
+ end)
+-mp.register_script_message('select_files', function(script_name, filter)
+-    local file_paths = select_files(filter)
+-    mp.commandv('script-message-to', script_name, 'select_files_reply', utils.format_json(file_paths))
++mp.register_script_message('select_files', function(script, filter, token)
++    if script and script ~= '' then
++        select('file', extensions(filter, '%*%.([%w_+-]+)'), function(paths)
++            local json = #paths == 0 and '[]' or utils.format_json(paths)
++            if token then
++                mp.commandv('script-message-to', script, 'select_files_reply', json, token)
++            else
++                mp.commandv('script-message-to', script, 'select_files_reply', json)
++            end
++        end)
++    end
+ end)
+diff --git a/scripts/pip.lua b/scripts/pip.lua
+index 3c70230..7729101 100644
+--- a/scripts/pip.lua
++++ b/scripts/pip.lua
+@@ -1,126 +1,44 @@
+--- original by Wanakachi
+--- suitable for Windows operating systems
+-
+--- picture-in-picture (PiP) mode for mpv
+-
+-local options = require "mp.options"
+-
+-local o = {
+-    autofit = "25%x25%",
+-    autofit_restore_larger = "100%x100%",
+-    autofit_restore_smaller = "40%x30%",
+-    geometry = "100%:100%",        -- pip position, bottom-right: 100%:100%
+-    geometry_restore = "50%:50%",  -- restore position, center: 50%:50%
+-    geometry_delay = 0.05          -- delay to avoid geometry race on state change
+-}
+-
+-options.read_options(o, _, function() end)
+-
+-local pip_enabled = false
+-local geometry_timer = nil
+-local original_options = {}
+-
+--- save original window properties
+-local function save_original_options()
+-    original_options.fullscreen   = mp.get_property_bool("fullscreen")
+-    original_options.window_maximized = mp.get_property_bool("window-maximized")
+-    original_options.force_window_position = mp.get_property_bool("force-window-position")
+-    original_options.keepaspect_window = mp.get_property_bool("keepaspect-window")
+-    original_options.border        = mp.get_property_bool("border")
+-    original_options.ontop         = mp.get_property_bool("ontop")
+-    original_options.window_scale  = mp.get_property("window_scale")
+-    original_options.autofit       = mp.get_property("autofit")
+-    original_options.autofit_larger = mp.get_property("autofit-larger") ~= "" and mp.get_property("autofit-larger") or o.autofit_restore_larger
+-    original_options.autofit_smaller = mp.get_property("autofit-smaller") ~= "" and mp.get_property("autofit-smaller") or o.autofit_restore_smaller
+-    original_options.geometry    = mp.get_property("geometry") ~= "" and mp.get_property("geometry") or o.geometry_restore
+-end
+-
+--- restore original window properties
+-local function restore_original_options()
+-    if original_options.fullscreen    ~= nil then mp.set_property_bool("fullscreen",    original_options.fullscreen)    end
+-    if original_options.window_maximized ~= nil then mp.set_property_bool("window-maximized", original_options.window_maximized) end
+-    if original_options.force_window_position ~= nil then mp.set_property_bool("force-window-position", original_options.force_window_position) end
+-    if original_options.border        ~= nil then mp.set_property_bool("border",        original_options.border)        end
+-    if original_options.ontop         ~= nil then mp.set_property_bool("ontop",         original_options.ontop)         end
+-    if original_options.keepaspect_window ~= nil then mp.set_property_bool("keepaspect-window", original_options.keepaspect_window) end
+-    if original_options.window_scale  ~= nil then mp.set_property("window_scale", original_options.window_scale) end
+-    if original_options.autofit       ~= nil then mp.set_property("autofit", original_options.autofit) end
+-    if original_options.autofit_larger ~= nil then mp.set_property("autofit-larger", original_options.autofit_larger) end
+-    if original_options.autofit_smaller ~= nil then mp.set_property("autofit-smaller", original_options.autofit_smaller) end
+-    if original_options.geometry ~= nil then mp.set_property("geometry", original_options.geometry) end
+-end
+-
+-local function cancel_geometry_timer()
+-    if geometry_timer then
+-        geometry_timer:kill()
+-        geometry_timer = nil
++-- Small floating playback window using mpv's Cocoa window properties.
++local o = {autofit = '25%x25%', geometry = '100%:100%', geometry_delay = 0.05}
++require('mp.options').read_options(o, 'pip')
++local saved, timer
++local props = {'fullscreen', 'window-maximized', 'window-minimized', 'border', 'ontop', 'ontop-level',
++    'on-all-workspaces', 'keepaspect-window', 'autofit', 'autofit-larger', 'autofit-smaller', 'geometry'}
++local function restore(trigger)
++    local values = saved
++    saved = nil
++    if timer then timer:kill(); timer = nil end
++    for _, prop in ipairs(props) do
++        if prop ~= trigger and values[prop] ~= nil then mp.set_property_native(prop, values[prop]) end
+     end
++    mp.osd_message('Floating video disabled')
+ end
+-
+-local function set_geometry_delay(value)
+-    cancel_geometry_timer()
+-    geometry_timer = mp.add_timeout(o.geometry_delay, function()
+-        geometry_timer = nil
+-        mp.set_property("geometry", value)
++local function toggle()
++    if saved then restore(); return end
++    if not mp.get_property('current-vo') then return end
++    saved = {}
++    for _, prop in ipairs(props) do saved[prop] = mp.get_property_native(prop) end
++    mp.set_property_bool('fullscreen', false)
++    mp.set_property_bool('window-maximized', false)
++    mp.set_property_bool('window-minimized', false)
++    mp.set_property_bool('border', false)
++    mp.set_property_bool('ontop', true)
++    mp.set_property('ontop-level', 'system')
++    mp.set_property_bool('on-all-workspaces', true)
++    mp.set_property_bool('keepaspect-window', true)
++    mp.set_property('autofit', o.autofit)
++    mp.set_property('autofit-larger', '')
++    mp.set_property('autofit-smaller', '')
++    timer = mp.add_timeout(o.geometry_delay, function()
++        timer = nil
++        -- A size-qualified geometry also resizes an already visible window.
++        mp.set_property('geometry', o.autofit .. '+' .. o.geometry:gsub(':', '+', 1))
+     end)
++    mp.osd_message('Floating video enabled')
+ end
+-
+--- enter PiP mode
+-local function enable_pip()
+-    if pip_enabled then return end
+-
+-    save_original_options()
+-
+-    mp.set_property_bool("fullscreen",   false)   -- exit fullscreen if necessary
+-    mp.set_property_bool("window-minimized", false)
+-    mp.set_property_bool("force-window-position", false)
+-    mp.set_property_bool("border",       false)   -- remove decorations
+-    mp.set_property_bool("ontop",        true)    -- keep above other windows
+-    mp.set_property_bool("keepaspect-window", true)
+-    mp.set_property("autofit", o.autofit)
+-    mp.set_property("autofit-larger", "")
+-    mp.set_property("autofit-smaller", "")
+-    mp.set_property("window_scale", "")
+-    set_geometry_delay(o.geometry)
+-
+-    pip_enabled = true
+-    mp.osd_message("PiP enabled")
+-end
+-
+--- leave PiP mode
+-local function disable_pip()
+-    if not pip_enabled then return end
+-
+-    cancel_geometry_timer()
+-    restore_original_options()
+-    pip_enabled = false
+-    mp.osd_message("PiP disabled")
+-end
+-
+--- toggle PiP on/off
+-local function toggle_pip()
+-    if pip_enabled then
+-        disable_pip()
+-    else
+-        enable_pip()
+-    end
++for _, prop in ipairs({'fullscreen', 'window-maximized', 'window-minimized'}) do
++    mp.observe_property(prop, 'bool', function(name, value)
++        if value and saved then restore(name) end
++    end)
+ end
+-
+--- monitor fullscreen state changes and exit PiP first
+-mp.observe_property("fullscreen", "bool", function(_, value)
+-    if value and pip_enabled then
+-        disable_pip()
+-        mp.set_property_bool("fullscreen", true)
+-    end
+-end)
+-
+--- monitor window-maximized state changes (on some systems maximize and fullscreen are separate)
+-mp.observe_property("window-maximized", "bool", function(_, value)
+-    if value and pip_enabled then
+-        disable_pip()
+-        mp.set_property_bool("window-maximized", true)
+-    end
+-end)
+-
+--- binding
+-mp.add_key_binding(nil, "toggle-pip", toggle_pip)
+\ No newline at end of file
++mp.add_key_binding(nil, 'toggle-pip', toggle)
+diff --git a/scripts/sub_export.lua b/scripts/sub_export.lua
+index f24fb8f..f2a9170 100644
+--- a/scripts/sub_export.lua
++++ b/scripts/sub_export.lua
+@@ -1,148 +1,101 @@
+--- SOURCE: https://github.com/kelciour/mpv-scripts/blob/master/sub-export.lua
+--- COMMIT: 29 Aug 2018 5039d8b
+---
+--- Usage:
+--- add bindings to input.conf:
+--- key   script-message-to sub_export export-selected-subtitles
+---
+---  Note:
+---     Requires FFmpeg in PATH environment variable or edit ffmpeg_path in the script options,
+---     for example, by replacing "ffmpeg" with "C:\Programs\ffmpeg\bin\ffmpeg.exe"
+---  Note:
+---     The script support subtitles in srt, ass, and sup formats.
+---  Note:
+---     A small circle at the top-right corner is a sign that export is happenning now.
+---  Note:
+---     The exported subtitles will be automatically selected with visibility set to true.
+---  Note:
+---     It could take ~1-5 minutes to export subtitles.
+-
+-local msg = require 'mp.msg'
+-local utils = require 'mp.utils'
+-local options = require "mp.options"
+-
+----- Script Options ----
+-local o = {
+-    ffmpeg_path = "ffmpeg",
+-    -- eng=English, chs=Chinese
+-    language = "eng",
+-}
+-
+-options.read_options(o)
+-------------------------
+-
+-local is_windows = package.config:sub(1, 1) == "\\" -- detect path separator, windows uses backslashes
+-
+-local TEMP_DIR = os.getenv("TEMP") or "/tmp"
+-local function is_writable(path)
+-    local file = io.open(path, "w")
+-    if file then
+-        file:close()
+-        os.remove(path)
+-        return true
+-    end
+-    return false
++-- Based on kelciour/mpv-scripts sub-export.lua.
++local utils = require('mp.utils')
++local o = {ffmpeg_path = '/opt/homebrew/bin/ffmpeg', language = 'chs', fallback_dir = '~~/files/subtitles'}
++require('mp.options').read_options(o, 'sub_export')
++local busy = false
++local formats = {ass = {'ass', 'copy'}, ssa = {'ass', 'ass'}, subrip = {'srt', 'copy'},
++    hdmv_pgs_subtitle = {'sup', 'copy'}, mov_text = {'srt', 'srt'}, webvtt = {'vtt', 'copy'},
++    text = {'srt', 'srt'}}
++local function notify(en, zh)
++    mp.osd_message(o.language == 'chs' and zh or en, 3)
+ end
+-
+-local function export_selected_subtitles()
+-    local i = 0
+-    local tracks_count = mp.get_property_number("track-list/count")
+-    while i < tracks_count do
+-        local track_type = mp.get_property(string.format("track-list/%d/type", i))
+-        local track_index = mp.get_property_number(string.format("track-list/%d/ff-index", i))
+-        local track_selected = mp.get_property(string.format("track-list/%d/selected", i))
+-        local track_title = mp.get_property(string.format("track-list/%d/title", i))
+-        local track_lang = mp.get_property(string.format("track-list/%d/lang", i))
+-        local track_external = mp.get_property(string.format("track-list/%d/external", i))
+-        local track_codec = mp.get_property(string.format("track-list/%d/codec", i))
+-        local path = mp.get_property('path')
+-        local dir, filename = utils.split_path(path)
+-        local fname = mp.get_property("filename/no-ext")
+-        local index = string.format("0:%d", track_index)
+-
+-        if track_type == "sub" and track_selected == "yes" then
+-            if track_external == "yes" then
+-                if o.language == 'chs' then
+-                    msg.info("错误:已选择外部字幕")
+-                    mp.osd_message("错误:已选择外部字幕", 2)
+-                else
+-                    msg.info("Error: external subtitles have been selected")
+-                    mp.osd_message("Error: external subtitles have been selected", 2)
+-                end
+-                return
+-            end
+-
+-            local video_file = utils.join_path(dir, filename)
+-
+-            local subtitles_ext = ".srt"
+-            if string.find(track_codec, "ass") ~= nil then
+-                subtitles_ext = ".ass"
+-            elseif string.find(track_codec, "pgs") ~= nil then
+-                subtitles_ext = ".sup"
+-            end
+-
+-            if track_lang ~= nil then
+-                if track_title ~= nil then
+-                    subtitles_ext = "." .. track_title .. "." .. track_lang .. subtitles_ext
+-                else
+-                    subtitles_ext = "." .. track_lang .. subtitles_ext
++local function launch(args)
++    return mp.command_native({name = 'subprocess', playback_only = false, capture_stdout = true,
++        capture_stderr = true, args = args})
++end
++local function staging(dir)
++    local res = launch({'/usr/bin/mktemp', '-d', utils.join_path(dir, '.mpv-sub.XXXXXXXX')})
++    return res and res.status == 0 and res.stdout:gsub('\n$', '') or nil
++end
++local function export()
++    if busy then return end
++    local source = mp.get_property('path')
++    if not source or source:match('^%a[%w.+-]*:') then
++        notify('Open a local video before exporting subtitles', '请先打开本地视频再导出字幕')
++        return
++    end
++    source = mp.command_native({'normalize-path', source})
++    local info = source and utils.file_info(source)
++    if not info or not info.is_file then notify('Source is not a local file', '当前媒体不是本地文件'); return end
++    local sid = mp.get_property_number('sid')
++    local selected
++    for _, track in ipairs(mp.get_property_native('track-list', {})) do
++        if track.type == 'sub' and track.id == sid then selected = track; break end
++    end
++    if not selected or selected.external then
++        notify('Select an embedded subtitle track first', '请先选择内封字幕轨道')
++        return
++    end
++    local format = formats[selected.codec]
++    if not format or not selected['ff-index'] then
++        notify('Unsupported subtitle format: ' .. tostring(selected.codec), '不支持的字幕格式：' .. tostring(selected.codec))
++        return
++    end
++    local dir, filename = utils.split_path(source)
++    local stem = filename:gsub('%.[^.]+$', '')
++    for _, suffix in ipairs({selected.title or '', selected.lang or ''}) do
++        suffix = suffix:gsub('[/%c]', '_'):gsub('^%s*(.-)%s*$', '%1')
++        if suffix ~= '' then stem = stem .. '.' .. suffix end
++    end
++    if #stem > 220 then stem = filename:gsub('%.[^.]+$', '') end
++    local temp_dir = staging(dir)
++    if not temp_dir then
++        dir = mp.command_native({'expand-path', o.fallback_dir})
++        launch({'/bin/mkdir', '-p', dir})
++        temp_dir = staging(dir)
++    end
++    if not temp_dir then notify('No writable directory for subtitles', '没有可写的字幕导出目录'); return end
++    local temp = utils.join_path(temp_dir, 'track.' .. format[1])
++    local id = mp.get_property_number('playlist/current/id')
++    local indicator = mp.create_osd_overlay('ass-events')
++    indicator.data = '{\\an9}●'
++    indicator:update()
++    busy = true
++    notify('Exporting selected subtitles', '正在导出当前字幕')
++    mp.command_native_async({name = 'subprocess', playback_only = false, capture_stderr = true,
++        args = {mp.command_native({'expand-path', o.ffmpeg_path}), '-nostdin', '-hide_banner', '-loglevel', 'error', '-n',
++            '-protocol_whitelist', 'file,crypto,data', '-i', source, '-map', '0:' .. selected['ff-index'],
++            '-c:s', format[2], temp}}, function(ok, res)
++        indicator:remove()
++        busy = false
++        local output
++        if ok and res.status == 0 then
++            local candidate = stem .. '.' .. format[1]
++            local n = 1
++            while true do
++                output = utils.join_path(dir, candidate)
++                -- Link atomically without overwriting any existing regular file or symlink.
++                local link = launch({'/bin/link', temp, output})
++                if link and link.status == 0 then break end
++                if not utils.file_info(output) then
++                    mp.msg.warn(link and link.stderr or 'Unable to install exported subtitles')
++                    output = nil
++                    break
+                 end
++                n = n + 1
++                candidate = stem .. '.' .. n .. '.' .. format[1]
+             end
+-
+-            subtitles_file = utils.join_path(dir, fname .. subtitles_ext)
+-
+-            if not is_writable(subtitles_file) then
+-                subtitles_file = utils.join_path(TEMP_DIR, fname .. subtitles_ext)
+-            end
+-
+-            if o.language == 'chs' then
+-                msg.info("正在导出当前字幕")
+-                mp.osd_message("正在导出当前字幕")
+-            else
+-                msg.info("Exporting selected subtitles")
+-                mp.osd_message("Exporting selected subtitles")
+-            end
+-
+-            cmd = string.format("%s -y -hide_banner -loglevel error -i '%s' -map '%s' -vn -an -c:s copy '%s'",
+-                o.ffmpeg_path, video_file, index, subtitles_file)
+-            windows_args = { 'powershell', '-NoProfile', '-Command', cmd }
+-            unix_args = { '/bin/bash', '-c', cmd }
+-            args = is_windows and windows_args or unix_args
+-
+-            mp.add_timeout(mp.get_property_number("osd-duration") * 0.001, process)
+-
+-            break
+-        end
+-
+-        i = i + 1
+-    end
+-end
+-
+-function process()
+-    local screenx, screeny, aspect = mp.get_osd_size()
+-
+-    mp.set_osd_ass(screenx, screeny, "{\\an9}● ")
+-    local res = mp.command_native({ name = "subprocess", capture_stdout = true, playback_only = false, args = args })
+-    mp.set_osd_ass(screenx, screeny, "")
+-    if res.status == 0 then
+-        if o.language == 'chs' then
+-            msg.info("当前字幕已导出")
+-            mp.osd_message("当前字幕已导出")
+         else
+-            msg.info("Finished exporting subtitles")
+-            mp.osd_message("Finished exporting subtitles")
++            mp.msg.warn(res and res.stderr or 'Subtitle extraction failed')
+         end
+-        mp.commandv("sub-add", subtitles_file)
+-        mp.set_property("sub-visibility", "yes")
+-    else
+-        if o.language == 'chs' then
+-            msg.info("当前字幕导出失败")
+-            mp.osd_message("当前字幕导出失败, 查看控制台获取更多信息.")
+-        else
+-            msg.info("Failed to export subtitles")
+-            mp.osd_message("Failed to export subtitles, check console for more info.")
++        os.remove(temp)
++        os.remove(temp_dir)
++        if not output then notify('Subtitle export failed; see console', '字幕导出失败，请查看控制台'); return end
++        if id == mp.get_property_number('playlist/current/id') and mp.get_property('path') then
++            mp.commandv('sub-add', output, 'select')
++            mp.set_property_bool('sub-visibility', true)
+         end
+-    end
++        notify('Exported subtitles: ' .. output, '已导出字幕：' .. output)
++    end)
+ end
+-
+-mp.register_script_message("export-selected-subtitles", export_selected_subtitles)
++mp.register_script_message('export-selected-subtitles', export)

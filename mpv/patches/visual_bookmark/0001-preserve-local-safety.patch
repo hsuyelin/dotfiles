@@ -1,0 +1,780 @@
+Subject: Preserve local visual_bookmark safety and integration
+
+Preserve atomic persistence and validated timestamps, playlist-entry-bound jumps, cache/backfill generation checks, private thumbnail jobs, proxy validation, macOS executable lookup, and overlay error handling. The public bookmark message/configuration interfaces do not replace the private persistence, playlist, and subprocess internals.
+
+diff --git a/scripts/visual_bookmark/grid_ui.lua b/scripts/visual_bookmark/grid_ui.lua
+--- a/scripts/visual_bookmark/grid_ui.lua
++++ b/scripts/visual_bookmark/grid_ui.lua
+@@ -831,15 +831,14 @@
+                 end)
+                 if bgra_path then
+                     local oid = OVERLAY_ID_BASE + slot
+-                    local ov_ok = pcall(mp.command_native, {
++                    local _, overlay_err = mp.command_native({
+                         "overlay-add", oid, c.img_x, c.img_y, bgra_path, 0, "bgra",
+                         c.img_w, c.img_h, 4 * c.img_w
+                     })
+-                    if ov_ok then
++                    if not overlay_err then
+                         state.active_ids[slot] = true
+                         used_slots[slot] = true
+                     else
+-                        os.remove(bgra_path)
+                         draw_card_placeholder(c, entry, local_exists)
+                     end
+                 else
+diff --git a/scripts/visual_bookmark/log_store.lua b/scripts/visual_bookmark/log_store.lua
+--- a/scripts/visual_bookmark/log_store.lua
++++ b/scripts/visual_bookmark/log_store.lua
+@@ -4,6 +4,7 @@
+ 
+ local mp    = require("mp")
+ local utils = require("mp.utils")
++local is_windows = package.config:sub(1, 1) == "\\"
+ 
+ local bit
+ do
+@@ -107,6 +108,11 @@
+     return hex:sub(1, 12)
+ end
+ 
++function M.parse_timestamp(value)
++    local seconds = tonumber(value)
++    if seconds and seconds >= 0 and seconds < 2^43 then return seconds end
++end
++
+ function M.make_thumb_key(path, time_sec)
+     local norm = M.normalize_for_hash(path)
+     local ms = math.floor(math.max(0, tonumber(time_sec) or 0) * 1000 + 0.5)
+@@ -220,8 +226,8 @@
+ 
+     for i = #kv_list, 1, -1 do
+         local k, v = kv_list[i].k, kv_list[i].v
+-        if k == "length" then entry.length = tonumber(v) or 0
+-        elseif k == "time" then entry.time = tonumber(v) or 0
++        if k == "length" then entry.length = M.parse_timestamp(v) or 0
++        elseif k == "time" then entry.time = M.parse_timestamp(v) or 0
+         elseif k == "group" then entry.group = v
+         elseif k == "note" then entry.note = v
+         end
+@@ -292,13 +298,12 @@
+         return entries, false
+     end
+     local info = utils.file_info(full_path)
+-    if info == nil then
+-        return entries, true
+-    end
+-    if not info.is_file then
+-        return entries, false
+-    end
+-    local f = io.open(full_path, "r")
++    if info and not info.is_file then return entries, false end
++    local f, _, errno = io.open(full_path, "r")
++    if not info then
++        if f then f:close() end
++        return entries, errno == 2 -- ENOENT; do not treat permission or I/O failures as empty logs.
++    end
+     if not f then
+         return entries, false
+     end
+@@ -313,21 +318,23 @@
+         return {}, false
+     end
+     -- 最新添加的排在前面
+-    local rev = {}
+-    for i = #entries, 1, -1 do
+-        rev[#rev + 1] = entries[i]
+-    end
+-    return rev, true
++    for i = 1, math.floor(#entries / 2) do
++        local j = #entries - i + 1
++        entries[i], entries[j] = entries[j], entries[i]
++    end
++    return entries, true
+ end
+ 
+ local win_mkdir_ffi = nil
+-if package.config:sub(1, 1) == "\\" then
++local win_replace_ffi
++if is_windows then
+     local ok_ffi, ffi = pcall(require, "ffi")
+     if ok_ffi and ffi then
+         local cdef_ok = pcall(ffi.cdef, [[
+             int __stdcall MultiByteToWideChar(unsigned int CodePage, unsigned long dwFlags,
+                 const char* lpMultiByteStr, int cbMultiByte, unsigned short* lpWideCharStr, int cchWideChar);
+             int __stdcall CreateDirectoryW(const unsigned short* lpPathName, void* lpSecurityAttributes);
++            int __stdcall MoveFileExW(const unsigned short* existing, const unsigned short* replacement, unsigned long flags);
+         ]])
+         if cdef_ok then
+             local function utf8_to_wide(s)
+@@ -336,6 +343,11 @@
+                 local buf = ffi.new("unsigned short[?]", wlen)
+                 if ffi.C.MultiByteToWideChar(65001, 0, s, -1, buf, wlen) <= 0 then return nil end
+                 return buf
++            end
++            win_replace_ffi = function(src, dst)
++                local src_w, dst_w = utf8_to_wide(src), utf8_to_wide(dst)
++                if src_w and dst_w then return ffi.C.MoveFileExW(src_w, dst_w, 1) ~= 0 end
++                return false
+             end
+             win_mkdir_ffi = function(win_dir)
+                 local cleaned = win_dir:gsub("[\\/]+$", "")
+@@ -364,7 +376,7 @@
+     if not dir or dir == "" then return end
+     local info = utils.file_info(dir)
+     if info and info.is_dir then return end
+-    if package.config:sub(1, 1) == "\\" then
++    if is_windows then
+         local win_dir = dir:gsub("/", "\\")
+         if win_mkdir_ffi then
+             pcall(win_mkdir_ffi, win_dir)
+@@ -391,11 +403,26 @@
+     M.ensure_dir(dir)
+ end
+ 
++function M.replace_file(src, dst)
++    local ok, err = os.rename(src, dst)
++    if ok or not is_windows then return ok, err end
++    if win_replace_ffi then return win_replace_ffi(src, dst), err end
++    -- Windows rename cannot replace an existing file. Never move the old file out of the way.
++    local function quote(path) return "'" .. path:gsub("'", "''") .. "'" end
++    local command = "$ErrorActionPreference='Stop'; [IO.File]::Replace("
++        .. quote(src) .. "," .. quote(dst) .. ",$null)"
++    local result = mp.command_native({
++        name = "subprocess",
++        args = { "powershell", "-NoProfile", "-NonInteractive", "-Command", command },
++        playback_only = false,
++    })
++    return result and result.status == 0, err
++end
++
+ local function atomic_write_file(full_path, write_fn)
+     ensure_parent_dir(full_path)
+     local pid = (utils.getpid and tostring(utils.getpid())) or "0"
+     local tmp = full_path .. "." .. pid .. ".tmp"
+-    local bak = full_path .. "." .. pid .. ".bak"
+     local f, err = io.open(tmp, "w")
+     if not f then return false, err end
+     local wok, werr = pcall(write_fn, f)
+@@ -405,30 +432,12 @@
+         return false, (not wok and werr) or cerr or "write/close failed"
+     end
+ 
+-    local had_orig = M.file_exists(full_path)
+-    local moved_to_bak = false
+-    if had_orig then
+-        os.remove(bak)
+-        local bak_ok, berr = os.rename(full_path, bak)
+-        if not bak_ok then
+-            os.remove(tmp)
+-            return false, berr
+-        end
+-        moved_to_bak = true
+-    end
+-
+-    local ok, rerr = os.rename(tmp, full_path)
++    local ok, rerr = M.replace_file(tmp, full_path)
+     if not ok then
+         os.remove(tmp)
+-        if moved_to_bak then
+-            os.rename(bak, full_path)
+-        end
+         return false, rerr
+     end
+ 
+-    if moved_to_bak then
+-        os.remove(bak)
+-    end
+     return true
+ end
+ 
+@@ -487,8 +496,8 @@
+         date       = os.date("%Y-%m-%dT%H:%M:%S"),
+         title      = (title and title ~= "") and title or basename_no_ext(path),
+         path       = path,
+-        length     = tonumber(length) or 0,
+-        time       = tonumber(time_sec) or 0,
++        length     = M.parse_timestamp(length) or 0,
++        time       = M.parse_timestamp(time_sec) or 0,
+         group      = group or "",
+         note       = note or "",
+         is_network = M.is_protocol(path),
+diff --git a/scripts/visual_bookmark/main.lua b/scripts/visual_bookmark/main.lua
+--- a/scripts/visual_bookmark/main.lua
++++ b/scripts/visual_bookmark/main.lua
+@@ -3,6 +3,7 @@
+ 
+ local mp       = require("mp")
+ local options  = require("mp.options")
++local msg      = require("mp.msg")
+ local store    = require("log_store")
+ local thumbs   = require("thumb_engine")
+ local grid_ui  = require("grid_ui")
+@@ -16,6 +17,7 @@
+     export_dir               = "~~/exports",
+     thumb_width              = 640,
+     ffmpeg_path              = "ffmpeg",
++    mpv_path                 = "mpv",
+     groups                   = "",
+     auto_group               = true,
+     grid_layout              = "auto",
+@@ -104,6 +106,7 @@
+ local cache_retry_timer        = nil
+ local CACHE_BACKFILL_INTERVAL  = 1.5
+ local CACHE_RETRY_DELAY        = 6.0
++local backfill_generation     = 0
+ local MAX_CACHE_RETRIES        = 3
+ 
+ local on_time_pos_backfill
+@@ -153,7 +156,7 @@
+     for _, r in ipairs(ranges) do
+         local rs = tonumber(r.start)
+         local re = tonumber(r["end"])
+-        if rs and re and rs <= need_start and (re >= need_end or eof) then
++        if rs and re and rs <= need_start and (re >= need_end or (eof and re >= target_t)) then
+             return true
+         end
+     end
+@@ -172,20 +175,23 @@
+     local cache_state = mp.get_property_native("demuxer-cache-state")
+     if not cache_state then return end
+ 
+-    local snapshot = {}
+-    for i = 1, #missing_thumbs do
+-        snapshot[i] = missing_thumbs[i]
+-    end
+-    for _, item in ipairs(snapshot) do
++    local generation = backfill_generation
++    for i = #missing_thumbs, 1, -1 do
++        local item = missing_thumbs[i]
+         if thumbs.has_jpg(item.thumb_key) then
+             remove_missing_thumb_key(item.thumb_key)
+-        elseif is_time_covered_by_cache(cache_state, item.time) then
++        elseif not item.cache_pending and (item.retries or 0) <= MAX_CACHE_RETRIES
++            and mp.get_time() >= (item.retry_after or 0) and is_time_covered_by_cache(cache_state, item.time) then
++            item.cache_pending = true
+             thumbs.capture_at_time(item.entry, function(ok)
++                if generation ~= backfill_generation then return end
++                item.cache_pending = false
+                 if ok then
+                     remove_missing_thumb_key(item.thumb_key)
+                     if grid_ui.is_open() then grid_ui.refresh(entries) end
+                 else
+                     item.retries = (item.retries or 0) + 1
++                    item.retry_after = mp.get_time() + CACHE_RETRY_DELAY
+                     if item.retries <= MAX_CACHE_RETRIES and #missing_thumbs > 0 and not cache_retry_timer then
+                         cache_retry_timer = mp.add_timeout(CACHE_RETRY_DELAY, function()
+                             cache_retry_timer = nil
+@@ -224,6 +230,7 @@
+     for i = 1, #missing_thumbs do
+         snapshot[i] = missing_thumbs[i]
+     end
++    local generation = backfill_generation
+     for _, item in ipairs(snapshot) do
+         if math.abs(pos - item.time) <= 1.0 then
+             if thumbs.has_jpg(item.thumb_key) then
+@@ -235,6 +242,7 @@
+                 backfill_attempt_at[item.thumb_key] = now
+                 backfill_in_flight[item.thumb_key] = true
+                 thumbs.capture_current_frame(item.thumb_key, function(ok)
++                    if generation ~= backfill_generation then return end
+                     backfill_in_flight[item.thumb_key] = nil
+                     if ok then
+                         remove_missing_thumb_key(item.thumb_key)
+@@ -296,13 +304,7 @@
+     return true
+ end
+ 
+-local function delete_entries_by_uids(uid_set, del_opts)
+-    local target_keys = {}
+-    for _, e in ipairs(entries) do
+-        if uid_set[e.uid] then
+-            target_keys[entry_stable_key(e)] = true
+-        end
+-    end
++local function delete_entries_by_keys(target_keys, del_opts)
+     if next(target_keys) == nil then return end
+ 
+     if not reload_entries() then
+@@ -342,6 +344,14 @@
+         end
+     end
+ end
++local function delete_entries_by_uids(uid_set)
++    local target_keys = {}
++    for _, e in ipairs(entries) do
++        if uid_set[e.uid] then target_keys[entry_stable_key(e)] = true end
++    end
++    delete_entries_by_keys(target_keys)
++end
++
+ 
+ local function undo_last_delete()
+     if #undo_stack == 0 then
+@@ -405,7 +415,8 @@
+     if file_only then
+         save_t = 0
+     elseif target_time_override ~= nil then
+-        save_t = tonumber(target_time_override) or 0
++        save_t = store.parse_timestamp(target_time_override)
++        if not save_t then return end
+         if save_t <= 0.1 then save_t = 0.11 end
+     else
+         if raw_pos == nil then
+@@ -524,9 +535,9 @@
+ 
+ -- 兼容 uosc.conf: timeline_mbtn_right=script-message-to visual_bookmark bookmark-toggle-at {time}
+ local function bookmark_toggle_at(time_str)
+-    local target_t = tonumber(time_str)
++    local target_t = store.parse_timestamp(time_str)
+     local path = mp.get_property("path")
+-    if not target_t or not path then return end
++    if not target_t or not path or path == "" then return end
+     local cur_norm = store.normalize_for_hash(path)
+ 
+     if not reload_entries() then
+@@ -557,75 +568,57 @@
+ 
+ local function jump_to_entry(entry)
+     if not entry then return end
++    pending_jump = nil
+     if not entry.is_network and not store.file_exists(entry.path) then
+         toast("文件不存在", store.utf8_truncate(entry.title, 34), "按 DEL 可移除此书签", "808AFF")
+         return
+     end
+ 
+-    local target_t = math.max(0, (tonumber(entry.time) or 0) + (tonumber(o.resume_offset) or 0))
++    local target_t = math.max(0, entry.time + (tonumber(o.resume_offset) or 0))
+     local cur_path = mp.get_property("path")
+-    local same_file = cur_path and (store.normalize_for_hash(cur_path) == entry.norm_path)
+-
++    local same_file = cur_path and store.normalize_for_hash(cur_path) == entry.norm_path
++
++    local ok, err
++    if same_file then
++        ok = true
++        if entry.time > 0.1 then ok, err = mp.commandv("seek", target_t, "absolute", "exact") end
++    else
++        -- Append rather than replace so external progress tracking retains playlist indices.
++        local playlist = mp.get_property_native("playlist", {})
++        local idx
++        for i, item in ipairs(playlist) do
++            if item.filename and store.normalize_for_hash(item.filename) == entry.norm_path then
++                idx = i - 1
++                break
++            end
++        end
++        if idx == nil then
++            local opts = {}
++            if entry.time > 0.1 then opts.start = string.format("%.3f", target_t) end
++            if entry.is_network and entry.title ~= "" then opts["force-media-title"] = entry.title end
++            local cmd = { name = "loadfile", url = entry.path, flags = "append" }
++            if next(opts) then cmd.options = opts end
++            ok, err = mp.command_native(cmd)
++            if not err then idx = #playlist end
++        end
++        if idx ~= nil then
++            local id = mp.get_property_number("playlist/" .. idx .. "/id")
++            ok, err = mp.commandv("playlist-play-index", idx)
++            if ok and id then
++                pending_jump = { id = id, seek = entry.time > 0.1, time = target_t,
++                    delete_key = o.delete_on_jump and entry_stable_key(entry) or nil }
++            end
++        end
++    end
++
++    if not ok then
++        toast("跳转书签失败", tostring(err or ""), nil, "808AFF")
++        return
++    end
+     if o.close_on_jump then grid_ui.close() end
+ 
+-    if same_file then
+-        if (tonumber(entry.time) or 0) > 0.1 then
+-            mp.commandv("seek", target_t, "absolute", "exact")
+-        end
+-    else
+-        -- 优先在当前播放列表中查找同片源（保留 Emby 多集播放列表不被 replace 清空）
+-        local pl = mp.get_property_native("playlist")
+-        local match_idx = nil
+-        if type(pl) == "table" and entry.norm_path and entry.norm_path ~= "" then
+-            for i, item in ipairs(pl) do
+-                if item and item.filename and store.normalize_for_hash(item.filename) == entry.norm_path then
+-                    match_idx = i
+-                    break
+-                end
+-            end
+-        end
+-
+-        if match_idx then
+-            if (tonumber(entry.time) or 0) > 0.1 then
+-                pending_jump = { norm_path = entry.norm_path, time = target_t }
+-            else
+-                pending_jump = nil
+-            end
+-            mp.set_property_number("playlist-pos", match_idx - 1)
+-        else
+-            -- 不在当前播放列表内：用 append 追加到末尾再切 playlist-pos，保持原播放列表 0..N-1 下标不变，避免 etlp 进度/302 串台
+-            local pl_count = mp.get_property_number("playlist-count", 0)
+-            local opts = {}
+-            if (tonumber(entry.time) or 0) > 0.1 then
+-                opts["start"] = string.format("%.3f", target_t)
+-                pending_jump = { norm_path = entry.norm_path, time = target_t }
+-            else
+-                pending_jump = nil
+-            end
+-            if entry.is_network and entry.title and entry.title ~= "" then
+-                opts["force-media-title"] = entry.title
+-            end
+-            local load_ok
+-            if next(opts) ~= nil then
+-                load_ok = pcall(mp.command_native, {
+-                    name = "loadfile",
+-                    url = entry.path,
+-                    flags = "append",
+-                    options = opts,
+-                })
+-            else
+-                load_ok = pcall(mp.commandv, "loadfile", entry.path, "append")
+-            end
+-            if load_ok then
+-                mp.set_property_number("playlist-pos", pl_count)
+-            else
+-                pending_jump = nil
+-            end
+-        end
+-    end
+-
+-    if o.delete_on_jump then
+-        delete_entries_by_uids({ [entry.uid] = true }, { from_jump = true })
++    if same_file and o.delete_on_jump then
++        delete_entries_by_keys({ [entry_stable_key(entry)] = true }, { from_jump = true })
+     end
+ end
+ 
+@@ -784,23 +777,28 @@
+ mp.observe_property("user-data/stream-cache/thumb-url", "native", function()
+     sync_cache_backfill_observer()
+ end)
++mp.register_event("start-file", function(event)
++    if pending_jump and pending_jump.id ~= event.playlist_entry_id then pending_jump = nil end
++end)
+ mp.register_event("file-loaded", function()
+-    if pending_jump then
+-        local pj = pending_jump
+-        pending_jump = nil
+-        local p = mp.get_property("path")
+-        if p and store.normalize_for_hash(p) == pj.norm_path and pj.time and pj.time > 0.1 then
+-            local cur_pos = mp.get_property_number("time-pos", 0) or 0
+-            if math.abs(cur_pos - pj.time) > 1.5 then
+-                mp.commandv("seek", pj.time, "absolute", "exact")
+-            end
++    local jump = pending_jump
++    pending_jump = nil
++    if jump then
++        local ok = true
++        if jump.seek and math.abs(mp.get_property_number("time-pos", 0) - jump.time) > 1.5 then
++            ok = mp.commandv("seek", jump.time, "absolute", "exact")
++        end
++        if ok and jump.delete_key then
++            delete_entries_by_keys({ [jump.delete_key] = true }, { from_jump = true })
+         end
+     end
+     reload_entries()
+     sync_chapters()
+     refresh_missing_thumbs()
+ end)
+-mp.register_event("end-file", function()
++mp.register_event("end-file", function(event)
++    if pending_jump and pending_jump.id == event.playlist_entry_id then pending_jump = nil end
++    backfill_generation = backfill_generation + 1
+     missing_thumbs = {}
+     backfill_attempt_at = {}
+     backfill_in_flight = {}
+diff --git a/scripts/visual_bookmark/thumb_engine.lua b/scripts/visual_bookmark/thumb_engine.lua
+--- a/scripts/visual_bookmark/thumb_engine.lua
++++ b/scripts/visual_bookmark/thumb_engine.lua
+@@ -15,6 +15,8 @@
+ local thumb_width = 640
+ local capture_network_backfill = false
+ local normalize_path_fn = nil
++local is_windows = package.config:sub(1, 1) == "\\"
++local temp_suffix = "." .. tostring(utils.getpid()) .. ".tmp"
+ 
+ local in_flight_cur = {}   -- thumb_key -> { on_done_cb, ... } (通道 1 独立锁，绝不被通道 2 代理任务阻塞)
+ local in_flight = {}       -- key -> { on_done_cb, ... }
+@@ -23,8 +25,7 @@
+ local running   = 0
+ local bgra_queue   = {}    -- pending local JPG->BGRA fast transcode jobs
+ local bgra_running = 0
+-local active_jobs = {}     -- token -> { handle = cmd_handle, timer = timeout_timer }
+-local active_seq  = 0
++local active_jobs = {}     -- running subprocesses with their timers and private temporary paths
+ local latest_bgra_by_key = {} -- thumb_key -> latest bgra filename (替代全目录 readdir 且防旧尺寸误删新图)
+ local is_shutting_down = false
+ local MAX_CONCURRENCY      = 2
+@@ -53,55 +54,37 @@
+     end
+     return true
+ end
+-
+-local function run_tracked_subprocess(req, on_finish)
+-    if is_shutting_down then
+-        on_finish(false, { status = -1, stderr = "shutting_down" })
+-        return
+-    end
+-    active_seq = active_seq + 1
+-    local token = active_seq
+-    local done = false
+-    local entry = { handle = nil, timer = nil }
+-    active_jobs[token] = entry
+-
+-    local function finish(success, res)
+-        if done then return end
+-        done = true
+-        active_jobs[token] = nil
+-        if entry.timer then
+-            entry.timer:kill()
+-            entry.timer = nil
+-        end
+-        on_finish(success, res)
+-    end
+-
++local function remove_temp_paths(paths)
++    for _, path in ipairs(paths) do os.remove(path) end
++end
++
++local function run_tracked_subprocess(req, temp_paths, on_finish)
++    local entry = { paths = temp_paths }
++    active_jobs[entry] = true
+     entry.handle = mp.command_native_async(req, function(success, res)
+-        finish(success, res)
++        active_jobs[entry] = nil
++        entry.timer:kill()
++        if is_shutting_down then
++            remove_temp_paths(temp_paths)
++        else
++            on_finish(success and not entry.timed_out, res)
++        end
+     end)
+-
+     entry.timer = mp.add_timeout(JOB_TIMEOUT_SEC, function()
+-        if done then return end
+-        if entry.handle then
+-            pcall(mp.abort_async_command, entry.handle)
+-        end
+-        finish(false, { status = -1, stderr = "timeout" })
++        entry.timed_out = true
++        if entry.handle then mp.abort_async_command(entry.handle) end
+     end)
+ end
+ 
+ function M.shutdown()
+     is_shutting_down = true
+-    queue = {}
+-    bgra_queue = {}
+-    for token, entry in pairs(active_jobs) do
+-        if entry.timer then
+-            entry.timer:kill()
+-            entry.timer = nil
+-        end
+-        if entry.handle then
+-            pcall(mp.abort_async_command, entry.handle)
+-        end
+-        active_jobs[token] = nil
++    queue, bgra_queue = {}, {}
++    in_flight, in_flight_cur = {}, {}
++    for entry in pairs(active_jobs) do
++        entry.timer:kill()
++        if entry.handle then mp.abort_async_command(entry.handle) end
++        -- Unlink our inputs/outputs even if mpv exits before the callbacks run.
++        remove_temp_paths(entry.paths)
+     end
+ end
+ 
+@@ -109,10 +92,29 @@
+     local base = mp.command_native({ "expand-path", opts.cache_dir or "~~/_cache/bookmarks" })
+     thumb_dir = utils.join_path(base, "thumbs")
+     bgra_dir  = utils.join_path(base, "bgra")
+-    ffmpeg_bin = opts.ffmpeg_path or "ffmpeg"
+-    local parent_dir = mp.command_native({ "expand-path", "~~/.." })
+-    local candidate = parent_dir and utils.join_path(parent_dir, package.config:sub(1, 1) == "\\" and "mpv.exe" or "mpv")
+-    mpv_bin = (candidate and file_exists(candidate)) and candidate or "mpv"
++    local configured = opts.mpv_path or "mpv"
++    if configured ~= "mpv" then
++        mpv_bin = mp.command_native({ "expand-path", configured }) or configured
++    elseif mp.get_property("platform") == "darwin" then
++        local result = mp.command_native({
++            name = "subprocess", args = { "/bin/ps", "-o", "comm=", "-p", tostring(utils.getpid()) },
++            capture_stdout = true, playback_only = false,
++        })
++        local executable = result and result.stdout and result.stdout:match("^%s*(.-)%s*$") or ""
++        executable = executable:gsub("/mpv%-bundle$", "/mpv")
++        for _, candidate in ipairs({ executable, "/opt/homebrew/bin/mpv", "/usr/local/bin/mpv", "/Applications/mpv.app/Contents/MacOS/mpv" }) do
++            if candidate:sub(1, 1) == "/" and candidate:match("/mpv$") and file_exists(candidate) then
++                mpv_bin = candidate
++                break
++            end
++        end
++    else
++        local parent = mp.command_native({ "expand-path", "~~/.." })
++        local candidate = parent and utils.join_path(parent, is_windows and "mpv.exe" or "mpv")
++        if candidate and file_exists(candidate) then mpv_bin = candidate end
++    end
++    local ffmpeg_path = opts.ffmpeg_path or "ffmpeg"
++    ffmpeg_bin = mp.command_native({ "expand-path", ffmpeg_path }) or ffmpeg_path
+     thumb_width = math.max(320, math.floor(tonumber(opts.thumb_width) or 640))
+     capture_network_backfill = opts.capture_network_backfill == true
+     normalize_path_fn = opts.normalize_for_hash
+@@ -153,8 +155,7 @@
+         os.remove(tmp_path)
+         return false
+     end
+-    os.remove(dst_path)
+-    local ok = os.rename(tmp_path, dst_path)
++    local ok = store.replace_file(tmp_path, dst_path)
+     if not ok then os.remove(tmp_path) end
+     return ok == true
+ end
+@@ -183,7 +184,7 @@
+             playback_only = false,
+             capture_stdout = false,
+             capture_stderr = true,
+-        }, function(success, res)
++        }, { job.tmp }, function(success, res)
+             running = math.max(0, running - 1)
+             local ok = success and res and res.status == 0 and atomic_replace(job.tmp, job.dst)
+             if not ok then
+@@ -209,7 +210,7 @@
+             playback_only = false,
+             capture_stdout = false,
+             capture_stderr = true,
+-        }, function(success, res)
++        }, { job.tmp }, function(success, res)
+             bgra_running = math.max(0, bgra_running - 1)
+             local ok = success and res and res.status == 0 and atomic_replace(job.tmp, job.dst)
+             if not ok then
+@@ -226,6 +227,7 @@
+ end
+ 
+ local function enqueue_job(lock_key, args, tmp, dst, on_done, cooldown_sec, is_fast_bgra)
++    if is_shutting_down then return end
+     if in_flight[lock_key] then
+         if on_done then
+             table.insert(in_flight[lock_key], on_done)
+@@ -251,6 +253,7 @@
+ -- 通道 1：即时截取当前播放帧（<30ms，完美支持硬解与 Emby 网络流），后台异步缩至目标宽 JPG
+ -- 使用独立锁 in_flight_cur，确保绝不被正在进行的通道 2 后台代理任务阻塞
+ function M.capture_current_frame(thumb_key, on_done)
++    if is_shutting_down then return end
+     if in_flight_cur[thumb_key] then
+         if on_done then
+             table.insert(in_flight_cur[thumb_key], on_done)
+@@ -258,14 +261,15 @@
+         return
+     end
+     local dst_jpg = M.get_jpg_path(thumb_key)
+-    local raw_tmp = dst_jpg .. ".raw.jpg"
+-    local ok = pcall(mp.command_native, { "screenshot-to-file", raw_tmp, "video" })
++    local raw_tmp = dst_jpg .. ".raw" .. temp_suffix .. ".jpg"
++    os.remove(raw_tmp)
++    local ok = mp.commandv("screenshot-to-file", raw_tmp, "video")
+     if not ok or not file_exists(raw_tmp) then
+         os.remove(raw_tmp)
+         if on_done then on_done(false) end
+         return
+     end
+-    local scaled_tmp = dst_jpg .. ".cur.tmp.jpg"
++    local scaled_tmp = dst_jpg .. ".cur" .. temp_suffix .. ".jpg"
+     in_flight_cur[thumb_key] = on_done and { on_done } or {}
+     run_tracked_subprocess({
+         name = "subprocess",
+@@ -276,7 +280,7 @@
+             "-q:v", "3", "-y", scaled_tmp,
+         },
+         playback_only = false,
+-    }, function(success, res)
++    }, { raw_tmp, scaled_tmp }, function(success, res)
+         if success and res and res.status == 0 and atomic_replace(scaled_tmp, dst_jpg) then
+             os.remove(raw_tmp)
+             dispatch_callbacks(in_flight_cur, thumb_key, true)
+@@ -296,7 +300,9 @@
+     if not cur_path or cur_path == "" then return nil end
+     if normalize_path_fn(cur_path) ~= entry.norm_path then return nil end
+     local proxy_url = mp.get_property_native("user-data/stream-cache/thumb-url")
+-    if type(proxy_url) == "string" and proxy_url ~= "" then
++    local main_url = mp.get_property("stream-open-filename")
++    if type(proxy_url) == "string" and main_url and proxy_url:match("^http://127%.0%.0%.1:%d+/stream/%d+%?role=thumb$")
++        and proxy_url == main_url:gsub("%?role=main$", "?role=thumb") then
+         return proxy_url
+     end
+     return nil
+@@ -307,8 +313,9 @@
+ end
+ 
+ -- 通道 2：任意时间点或历史旧书签后台截帧
+--- 优先通过本地 Rust 共享缓存代理（对齐 thumbfast 同款 mpv 子进程参数，0 上游流量）；本地文件走 ffmpeg；其余网络流默认跳过除非允许
++-- 优先复用本地代理已缓存的内容；是否允许回源由代理的缩略图策略决定。
+ function M.capture_at_time(entry, on_done)
++    if is_shutting_down then return end
+     local thumb_key = entry.thumb_key
+     if M.has_jpg(thumb_key) then
+         if on_done then on_done(true) end
+@@ -331,21 +338,23 @@
+     end
+ 
+     local dst_jpg = M.get_jpg_path(thumb_key)
+-    local tmp_jpg = dst_jpg .. ".bg.tmp.jpg"
++    local tmp_jpg = dst_jpg .. ".bg" .. temp_suffix .. ".jpg"
+     local args
+     if proxy_url then
+-        -- 复用与 thumbfast 100% 一致的 mpv 轻量参数访问本地 Rust 缓存代理，确保 cache_only 命中率与直连无代理冲突
+         args = {
+             mpv_bin, "--no-config", "--load-scripts=no", "--osc=no", "--ytdl=no",
+             "--msg-level=all=error", "--no-terminal", "--ao=null", "--no-audio", "--no-sub",
+             "--profile=fast",
+-            "--http-proxy=", "--demuxer-readahead-secs=0", "--demuxer-max-bytes=2MiB",
++            "--stream-lavf-o=http_proxy=", "--demuxer-readahead-secs=0", "--demuxer-max-bytes=2MiB",
+             "--hr-seek=yes", "--start=" .. string.format("%.3f", seek_t), "--frames=1",
+             "--vf=scale=" .. tostring(thumb_width) .. ":-2,format=yuvj420p",
+             "--ovc=mjpeg", "--ovcopts=strict=unofficial",
+             "--of=image2", "--ofopts=update=1", "--ocopy-metadata=no",
+             "--o=" .. tmp_jpg, proxy_url,
+         }
++        if mp.get_property_native("options/curl-enabled") ~= nil then
++            table.insert(args, 2, "--curl-enabled=no")
++        end
+     else
+         args = {
+             ffmpeg_bin, "-hide_banner", "-loglevel", "error",
+@@ -380,7 +389,7 @@
+         end
+         local jpg_path = M.get_jpg_path(thumb_key)
+         if not file_exists(jpg_path) then return end
+-        local tmp_bgra = bgra_path .. ".tmp"
++        local tmp_bgra = bgra_path .. temp_suffix
+         local vf = string.format(
+             "scale=%d:%d:force_original_aspect_ratio=decrease:flags=lanczos,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=0x1C1B1F,format=bgra",
+             w, h, w, h
+@@ -433,9 +442,7 @@
+     local bfiles = utils.readdir(bgra_dir, "files") or {}
+     for _, name in ipairs(bfiles) do
+         local full = utils.join_path(bgra_dir, name)
+-        if is_temp_file(name) then
+-            os.remove(full)
+-        else
++        if not is_temp_file(name) then
+             local removed = false
+             if active_thumb_keys ~= nil then
+                 local key = name:match("^(.+)_%d+x%d+%.bgra$")
+@@ -459,9 +466,7 @@
+     local tfiles = utils.readdir(thumb_dir, "files") or {}
+     for _, name in ipairs(tfiles) do
+         local full = utils.join_path(thumb_dir, name)
+-        if is_temp_file(name) then
+-            os.remove(full)
+-        else
++        if not is_temp_file(name) then
+             local removed = false
+             if active_thumb_keys ~= nil then
+                 local key = name:match("^(.+)%.jpg$")

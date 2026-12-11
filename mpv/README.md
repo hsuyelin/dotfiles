@@ -16,7 +16,7 @@
 | **字幕** | 暖白 `#FFF1E6` + 适度深色描边，可读性优先 |
 | **OSC** | [uosc](https://github.com/tomasklaen/uosc) 现代化控制栏 + 上下文菜单，简体中文界面 |
 | **弹幕** | [uosc_danmaku](https://github.com/Tony15246/uosc_danmaku)，弹弹play/多源搜索、自动匹配、来源管理、延迟与样式设置 |
-| **在线字幕** | [sub-assrt](https://github.com/Sorrow446/mpv-sub-assrt) 伪射手字幕搜索 |
+| **在线字幕** | [sub-assrt](https://github.com/dyphire/mpv-sub-assrt) 伪射手字幕搜索 |
 | **超分** | 12 套原有 Anime4K 快捷预设，另有 FSR、FSRCNNX、NNEDI3、ACNet、RAVU、ArtCNN 和 SSIM 按需加载 |
 | **插帧** | 一键循环关闭 / 电影 / 动漫 / 极致丝滑；默认关闭，8K 默认减少渲染负担 |
 | **书签与预览** | [Visual Bookmark v0.2.1](https://github.com/PiliPili-Squad/mpv-visual-bookmark/releases/tag/v0.2.1) + [Stream Cache v0.2.0](https://github.com/PiliPili-Squad/mpv-stream-cache/releases/tag/v0.2.0)，本地/支持 HTTP Range 的网络缩略图、时间轴书签、下一集预缓存 |
@@ -39,11 +39,15 @@ mpv/
 │   └── thumbfast.conf       # 缩略图
 ├── scripts/                # Lua 脚本
 │   ├── interp_switch.lua    # 插帧切换（自定义）
-│   ├── uosc/                # OSC 控制栏（上游，请勿手改）
-│   ├── uosc_danmaku/        # 弹幕脚本（上游，请勿手改）
+│   ├── uosc/                # 锁定的上游源码 + 显式补丁，不直接编辑
+│   ├── uosc_bridge.lua      # 独立定制：动态菜单与只检查更新的入口
+│   ├── uosc_danmaku/        # 官方上游源码 + 保留功能的显式补丁
 │   └── visual_bookmark/ / stream-cache-proxy.lua / thumbfast.lua / 播放工具
 ├── bin/                    # ff2mpv 本机宿主；缓存代理由引导脚本安装，不进 Git
 ├── bootstrap-stream-cache.sh
+├── update-upstream.py      # 检查、重建和事务式更新上游组件
+├── upstream.lock.json      # 来源、版本、校验值与受管理文件清单
+├── patches/                # 无公开扩展接口的定制补丁
 ├── shaders/                # Anime4K 和便携版其余 GLSL 着色器
 ├── fonts/                  # uosc 图标 / 纹理字体
 └── log/                    # 运行日志（git 忽略）
@@ -140,6 +144,30 @@ mpv/
 - 如需覆盖本机偏好，创建 `mpv_user.conf` 并取消主配置末尾的两行注释。要覆盖自动硬解设置，在本机配置中使用 `[macos]` 节。
 - Chrome 接管网页链接需安装 [ff2mpv 浏览器扩展](https://chromewebstore.google.com/detail/ff2mpv/ephjcajbkgplkjmelpglennepbpmdpjg)；本机宿主已注册。`mpv-handler://` 需网页使用相应 scheme 或安装 [Play with mpv](https://greasyfork.org/scripts/416271) 用户脚本。本配置不修改系统默认播放器。
 - `mpv --no-config <文件>` 启动纯净模式；`mpv --profile=benchmark <文件>` 测试渲染；`mpv --profile=debug-log <文件>` 生成 `log/mpv.log`。着色器和 ICC 缓存走系统缓存目录，现有本机状态不搬迁。
+
+### 上游组件更新
+
+需要 Python 3、Git；安装 `luac` 时重建会额外检查 Lua 语法。在仓库根目录执行：
+
+```sh
+python3 mpv/update-upstream.py check
+python3 mpv/update-upstream.py outdated uosc uosc_danmaku
+python3 mpv/update-upstream.py sync --dry-run
+python3 mpv/update-upstream.py sync
+python3 mpv/update-upstream.py update uosc --ref 5.13.0 --dry-run
+python3 mpv/update-upstream.py update uosc --ref 5.13.0
+```
+
+- `check` 离线检测源码、补丁的本地漂移；`outdated` 只查询，不改版本。`sync` 从固定来源重建当前锁定版本；`update` 必须明确组件和上游 tag/commit，不会静默追踪最新版。示例使用当前版本，升级时替换 `--ref`。
+- 下载包和补丁均校验 SHA-256。先在临时目录准备全部组件、应用补丁和检查语法，再安装并更新锁文件；补丁冲突、校验失败或本地源码被修改时不覆盖现有安装。安装失败回滚；进程中断后，下次 `sync` 恢复。
+- 不执行工作区 `git reset`，不覆盖 `script-opts/`、`mpv.conf`、`input.conf`、凭据、历史、观看进度及缓存。运行中的 mpv 不热重载；更新完成后重启播放器。
+- uosc 的动态菜单、只检查更新入口已拆到伴随脚本，通过消息接口集成。控件布局、书签章节、鼠标隔离、弹幕内部逻辑、缩略图及持久化安全修正没有完整公开接口，仍使用 `patches/`，不是完全无补丁。组件自带的覆盖式更新入口不用于安装。
+- `upstream.lock.json` 管理 uosc、官方 [Tony15246/uosc_danmaku](https://github.com/Tony15246/uosc_danmaku)、Visual Bookmark、Stream Cache、sub-assrt、autosubsync，以及自动加载、历史/剪贴板、动态菜单等第三方脚本。Stream Cache 二进制仍由独立的 `bootstrap-stream-cache.sh` 固定版本安装，不与 Lua 组件联动升级。
+- 已独立重写的本机脚本（如 `inputevent`、`recentmenu`、`persist_properties`、`clipshot`、系统代理、网速、菜单切换及插帧）和混合来源着色器继续由本仓库维护，不交给第三方更新覆盖。
+- 修改定制时，优先改配置或伴随脚本；必须修改内部实现时，同步重生成对应补丁、补丁校验值和安装文件清单，再用 `sync --dry-run` 校验。不要直接编辑受管理源码后依赖更新脚本丢弃修改。
+- 当前 uosc 为 5.13.0；弹幕和 autosubsync 分别锁定官方最新源码 `74ade6cbed91`、`a6dc1bbf86d8`。已有较新源码的组件不回退到陈旧稳定标签，其余组件保持已核对的最新发行版或 HEAD。版本与下载校验值以锁文件为准。查询和显式更新使用 Git ref 与发行包地址，不依赖 GitHub REST API 的匿名配额。
+
+针对性检查：`python3 -m unittest discover -s mpv/tests -p 'test_*.py'`；Lua 兼容检查位于 `mpv/tests/*.lua`，逐个用 `lua` 运行。
 
 ---
 

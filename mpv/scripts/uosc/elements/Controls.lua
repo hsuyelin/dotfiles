@@ -383,56 +383,83 @@ function Controls:update_dimensions()
 	local width_for_dynamics = math.max(0, available_width - statics_width)
 	local empty_space_width = math.max(0, width_for_dynamics - max_dynamics_width)
 	local width_for_gaps = math.min(empty_space_width, size * gaps)
-	local spare_width = empty_space_width - width_for_gaps
-	local space_width = spaces > 0 and spare_width / spaces or 0
 
-	local function control_width(control)
-		if control.sizing == 'gap' then return gaps > 0 and width_for_gaps * control.ratio / gaps or 0 end
-		if control.sizing == 'dynamic' and max_dynamics_width > width_for_dynamics then
-			return width_for_dynamics * control.scale * control.ratio / dynamic_units
-		end
-		return size * control.scale * control.ratio
-	end
-
-	-- With two spacers, honor the middle group's absolute center when the side groups allow it.
-	local first_space_width = space_width
-	if spaces == 2 and spare_width > 0 then
-		local left, middle, section, middle_last_has_spacing = 0, 0, 1, false
+	-- Calculate per-space widths: if exactly 2 spaces, center content between them absolutely
+	local space_widths = {}
+	if spaces == 2 then
+		-- Measure content width in each section: before space1, between spaces, after space2
+		local section = 1
+		local section_widths = {0, 0, 0}
+		local middle_trailing_spacing = 0
 		for c, control in ipairs(self.layout) do
 			if not control.hide then
 				if control.sizing == 'space' then
 					section = section + 1
-					if section == 3 then break end
 				else
-					local item_spacing = control.element and c ~= #self.layout and spacing or 0
-					local occupied = control_width(control) + item_spacing
-					if section == 1 then left = left + occupied else
-						middle = middle + occupied
-						middle_last_has_spacing = item_spacing > 0
+					local w = 0
+					if control.sizing == 'gap' then
+						if width_for_gaps > 0 then w = width_for_gaps * (control.ratio / gaps) end
+					elseif control.sizing == 'static' then
+						w = size * control.scale * control.ratio + (c ~= #self.layout and spacing or 0)
+					elseif control.sizing == 'dynamic' then
+						local height = size * control.scale
+						w = (max_dynamics_width < width_for_dynamics
+							and height * control.ratio or width_for_dynamics * ((control.scale * control.ratio) / dynamic_units))
+							+ (c ~= #self.layout and spacing or 0)
+					end
+					section_widths[section] = section_widths[section] + w
+					if section == 2 then
+						middle_trailing_spacing = control.element and c ~= #self.layout and spacing or 0
 					end
 				end
 			end
 		end
-		local middle_visible = middle - (middle_last_has_spacing and spacing or 0)
-		first_space_width = clamp(0, (available_width - middle_visible) / 2 - left, spare_width)
+		local left_w, middle_w = section_widths[1], section_widths[2]
+		local total_space = empty_space_width - width_for_gaps
+		-- For absolute centering: space1 + left_w + middle_w/2 = available_width/2
+		local space1 = (available_width - middle_w + middle_trailing_spacing) / 2 - left_w
+		local space2 = total_space - space1
+		-- Clamp: both spaces must be non-negative. If one side would go negative,
+		-- transfer the deficit to the other side so space1 + space2 == total_space
+		-- is preserved whenever that's still possible (i.e. total_space >= 0).
+		if space1 < 0 then
+			space2 = space2 + space1
+			space1 = 0
+		elseif space2 < 0 then
+			space1 = space1 + space2
+			space2 = 0
+		end
+		if space1 < 0 then space1 = 0 end
+		if space2 < 0 then space2 = 0 end
+		space_widths = {space1, space2}
+	else
+		local individual_space_width = spaces > 0 and ((empty_space_width - width_for_gaps) / spaces) or 0
+		for i = 1, spaces do space_widths[i] = individual_space_width end
 	end
-	local space_index = 0
 
+	local space_index = 0
 	for c, control in ipairs(self.layout) do
 		if not control.hide then
-			local element = control.element
-			local width
-			if control.sizing == 'space' then
+			local sizing, element, scale, ratio = control.sizing, control.element, control.scale, control.ratio
+			local width, height = 0, 0
+
+			if sizing == 'space' then
 				space_index = space_index + 1
-				width = spaces == 2 and (space_index == 1 and first_space_width or spare_width - first_space_width)
-					or space_width
-			else
-				width = control_width(control)
+				width = space_widths[space_index] or 0
+			elseif sizing == 'gap' then
+				if width_for_gaps > 0 then width = width_for_gaps * (ratio / gaps) end
+			elseif sizing == 'static' then
+				height = size * scale
+				width = height * ratio
+			elseif sizing == 'dynamic' then
+				height = size * scale
+				width = max_dynamics_width < width_for_dynamics
+					and height * ratio or width_for_dynamics * ((scale * ratio) / dynamic_units)
 			end
 
 			local bx = current_x + width
-			if element then element:set_coordinates(round(current_x), round(self.by - size * control.scale), bx, self.by) end
-			current_x = (element and c ~= #self.layout) and bx + spacing or bx
+			if element then element:set_coordinates(round(current_x), round(self.by - height), bx, self.by) end
+			current_x = element and c ~= #self.layout and bx + spacing or bx
 		end
 	end
 

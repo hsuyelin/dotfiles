@@ -108,6 +108,7 @@ function Menu:init(data, callback, opts)
 	self.opts = opts or {}
 	self.offset_x = 0 -- Used for submenu transition animation.
 	self.mouse_nav = self.opts.mouse_nav -- Stops pre-selecting items
+	self.mouse_hovered_index = nil -- Current menu's item being hovered by mouse, ignoring it's selectable or not.
 	self.item_height = nil
 	self.min_width = nil
 	self.item_spacing = 1
@@ -701,7 +702,8 @@ end
 ---@param shortcut? Shortcut
 function Menu:handle_cursor_up(shortcut)
 	if self.proximity_raw <= -self.padding and self.drag_last_y and not self.is_dragging
-		and not self.hovered_action and self.hovered_index ~= nil and self.hovered_index == self.current.selected_index then
+		and not self.hovered_action and self.mouse_hovered_index ~= nil
+		and self.mouse_hovered_index == self.current.selected_index then
 		self:activate_selected_item(shortcut, true)
 	end
 	if self.is_dragging then
@@ -1377,7 +1379,7 @@ function Menu:render()
 
 	local ass = assdraw.ass_new()
 	local icon_size = self.font_size
-	self.hovered_index = nil
+	self.mouse_hovered_index = nil
 	self.hovered_action = false
 
 	---@param menu MenuStack
@@ -1458,15 +1460,17 @@ function Menu:render()
 				by = math.min(item_ay + self.scroll_step, content_rect.by),
 			}
 
-			-- Keep the hovered row separate from keyboard selection (e.g. clicking a disabled row).
+			-- Hover is independent of keyboard selection and item availability.
 			local hovered = is_current and get_point_to_rectangle_proximity(cursor, item_rect_hitbox) <= 0
-			if hovered then self.hovered_index = index end
-			if hovered and self.mouse_nav and item.selectable ~= false
-				and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect)) then
-				menu.selected_index = index
-				if not is_selected then
-					is_selected = true
-					request_render()
+			if hovered then self.mouse_hovered_index = index end
+			if is_current and self.mouse_nav and (submenu_is_hovered or hovered) then
+				-- Do not select items if cursor is moving towards a submenu
+				if item.selectable ~= false and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect)) then
+					menu.selected_index = index
+					if not is_selected then
+						is_selected = true
+						request_render()
+					end
 				end
 			end
 
@@ -1554,11 +1558,12 @@ function Menu:render()
 						})
 
 						-- Re-use rect as a hitbox by growing it so it bridges gaps to prevent flickering
-						rect.ay, rect.by, rect.bx = item_ay, item_ay + self.scroll_step, rect.bx + margin
+						rect.ay, rect.by, rect.bx = math.max(item_ay, content_rect.ay),
+							math.min(item_ay + self.scroll_step, content_rect.by), rect.bx + margin
 
 						-- Select action on cursor hover
-						if self.mouse_nav and get_point_to_rectangle_proximity(cursor, rect) <= 0 then
-							if is_current then self.hovered_action = true end
+						if is_current and self.mouse_nav and get_point_to_rectangle_proximity(cursor, rect) <= 0 then
+							self.hovered_action = true
 							cursor:zone('primary_click', rect, self:create_action(function(shortcut)
 								self:activate_selected_item(shortcut, true)
 							end))

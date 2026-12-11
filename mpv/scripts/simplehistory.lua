@@ -1,8 +1,8 @@
--- Copyright (c) 2022, Eisa AlAwadhi
+-- Copyright (c) 2025, Eisa AlAwadhi
 -- License: BSD 2-Clause License
 -- Creator: Eisa AlAwadhi
 -- Project: SimpleHistory
--- Version: 1.1.6
+-- Version: 1.1.7
 
 local o = {
 ---------------------------USER CUSTOMIZATION SETTINGS---------------------------
@@ -313,10 +313,10 @@ local sortName
 local normalize_path = nil
 
 function starts_protocol(tab, val)
-	for index, element in ipairs(tab) do
-		if string.find(val, element) then
-			 		return true
-		end
+	if type(val) ~= 'string' then return false end
+	for _, protocol in ipairs(tab) do
+		local first = protocol == '://' and val:find('^%a[%w.+-]*://') or val:find('^' .. protocol)
+		if first then return true end
 	end
 	return false
 end
@@ -2015,6 +2015,7 @@ end
 ---------End of LogManager---------
 
 function history_blacklist_check()
+	if o.history_blacklist == nil then msg.warn('ignoring invalid history_blacklist') return false end
 	if not o.history_blacklist[1] or #o.history_blacklist == 1 and o.history_blacklist[1] == "" then return false end
 	local invertable_return = {true, false}
 	local blacklist_msg = 'File was not added to history because of blacklist'
@@ -2035,9 +2036,11 @@ function history_blacklist_check()
 		has_value(o.history_blacklist, "."..filePath:match('%.([^%.]+)$'), nil) then
 			msg.info(blacklist_msg)
 			return invertable_return[1]
-		else --1.1.2# check to add any subfolder after /* to blacklist. issue #70
-			for i=1, #o.history_blacklist do --1.1.2# loop through blacklisted items, if the blacklist ends with * and it is a match after subbing of the current filePath then log it. #and additionally if it is the exact same path then ignore it.
-				if string.lower(filePath):match(string.lower(o.history_blacklist[i])) and o.history_blacklist[i]:sub(-1,#o.history_blacklist[i]) == '*' and string.lower(o.history_blacklist[i]:sub(1,-2)) ~= string.lower(filePath):match("(.*[\\/])") then
+		else
+			for i = 1, #o.history_blacklist do
+				local pattern = o.history_blacklist[i]
+				local prefix = pattern:sub(1, -2):lower()
+				if pattern:sub(-1) == '*' and filePath:lower():sub(1, #prefix) == prefix then
 					msg.info(blacklist_msg)
 					return invertable_return[1]
 				end
@@ -2167,7 +2170,7 @@ end
 
 function history_resume_option()
 	if o.resume_option == 'notification' or o.resume_option == 'force' then
-		local video_time = mp.get_property_number('time-pos')
+		local video_time = mp.get_property_number('time-pos', 0)
 		local video_path = mp.get_property('path') --1.1.4# local variable instead of filePath
 		if video_time > 0 then return end
 		local logged_time = 0
@@ -2182,7 +2185,7 @@ function history_resume_option()
 			end
 		end
 		if logged_time > 0 then
-			percentage = math.floor((logged_time / video_duration) * 100 + 0.5)
+			if video_duration > 0 then percentage = math.floor((logged_time / video_duration) * 100 + 0.5) end
 			if o.resume_option == 'notification' then
 				if percentage > o.resume_option_threshold and percentage < (100-o.resume_option_threshold) or o.resume_option_threshold == 0 then
 					mp.osd_message('⌨ [' .. string.upper(o.history_resume_keybind[1]) .. '] Resumes To' .. o.time_seperator .. format_time(logged_time, o.osd_time_format[3], o.osd_time_format[2], o.osd_time_format[1]),3)

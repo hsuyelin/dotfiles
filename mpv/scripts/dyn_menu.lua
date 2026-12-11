@@ -161,18 +161,13 @@ local UTF8_PATTERN = '[%z\1-\127\194-\244][\128-\191]*'
 -- return a substring based on utf8 characters
 -- like string.sub, but negative index is not supported
 local function utf8_sub(s, i, j)
-    if i > j then
-        return s
-    end
-
-    local t = {}
-    local idx = 1
+    if j <= 0 then return s end
+    local t, width = {}, 0
     for char in s:gmatch(UTF8_PATTERN) do
-        if i <= idx and idx <= j then
-            local width = #char > 2 and 2 or 1
-            idx = idx + width
-            t[#t + 1] = char
-        end
+        local size = #char > 2 and 2 or 1
+        if width + size > j then break end
+        if width >= i - 1 then t[#t + 1] = char end
+        width = width + size
     end
     return table.concat(t)
 end
