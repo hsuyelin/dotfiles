@@ -1,0 +1,29 @@
+diff --git a/plugin/neo-tree.lua b/plugin/neo-tree.lua
+--- a/plugin/neo-tree.lua
++++ b/plugin/neo-tree.lua
+@@ -90,7 +90,7 @@
+   group = augroup,
+   desc = "close_if_last_window autocmd",
+   callback = function(args)
+-    local is_force_quit = vim.v.cmdbang
++    local is_force_quit = vim.v.cmdbang == 1
+     local closing_win = tonumber(args.match)
+     local visible_winids = vim.api.nvim_tabpage_list_wins(0)
+     local other_panes = {}
+@@ -166,7 +166,15 @@
+     end
+     -- this needs to be scheduled, otherwise VimLeavePre autocmds won't trigger
+     vim.schedule(function()
+-      vim.cmd("q!")
++      -- Window and buffer state may change before this callback runs.
++      if not vim.api.nvim_win_is_valid(remaining_pane)
++        or vim.api.nvim_get_current_win() ~= remaining_pane then
++        return
++      end
++      local ok, err = pcall(vim.cmd, is_force_quit and "q!" or "q")
++      if not ok and not (err:match("E37:") or err:match("E162:")) then
++        error(err)
++      end
+     end)
+   end,
+ })

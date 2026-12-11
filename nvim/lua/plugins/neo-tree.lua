@@ -1,7 +1,25 @@
 local gh = function(r) return 'https://github.com/' .. r end
 
+local function apply_quit_patch(plugin)
+  local patch = vim.fn.stdpath('config') .. '/patches/neo-tree-quit.patch'
+  local function run(args)
+    return vim.system(args, { cwd = plugin.path, text = true }):wait()
+  end
+  if run({ 'patch', '--force', '--reverse', '--dry-run', '-p1', '-i', patch }).code == 0 then
+    return
+  end
+  local result = run({ 'patch', '--batch', '--forward', '-p1', '-i', patch })
+  assert(result.code == 0, 'Neo-tree quit patch needs review after update: '
+    .. (result.stderr or '') .. (result.stdout or ''))
+end
+
 vim.pack.add({
-  gh('nvim-neo-tree/neo-tree.nvim'),
+  { src = gh('nvim-neo-tree/neo-tree.nvim'), data = { build = apply_quit_patch } },
+}, {
+  load = function(plugin)
+    apply_quit_patch(plugin)
+    vim.cmd.packadd(plugin.spec.name)
+  end,
 })
 
 -- Open filepath in the first normal editor window; create a vsplit if none
@@ -78,8 +96,7 @@ end
 require("neo-tree").setup({
   enable_git_status = true,
   popup_border_style = "rounded",
-  -- Closing an editor split must not schedule a quit while buffers may be dirty.
-  close_if_last_window = false,
+  close_if_last_window = true,
 
   window = {
     width = 30,
