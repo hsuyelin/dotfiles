@@ -1,15 +1,34 @@
 # macOS
 .DS_Store
 
-# Runtime logs (keep the folder, ignore its contents)
-log/*
-!log/.gitkeep
-
-# mpv runtime state
-watch_later/
-cache/
+# Runtime output and state (keep the historical log directory marker)
+/log/*
+!/log/.gitkeep
+/watch_later/
+/files/
+/exports/
+/subtitles/
+/danmaku-history.json
+/danmaku-search-history.json
+/mpv_user.conf
 *.log
 
-# Generated danmaku/thumbnail caches
-scripts/uosc_danmaku/danmaku/
-danmaku-history.json
+# Cache, scratch files, and locally installed release binaries
+/_cache/
+/cache/
+/scripts/uosc_danmaku/danmaku/
+/bin/mpv-stream-cache
+/bin/mpv-stream-cache.exe
+/bin/.stream-cache.*
+/.mpv-sub.*/
+/.mpv-autosync.*/
+/.mpv-assrt.*/
+*.tmp
+*.luac
+__pycache__/
+*.py[co]
+*.bgra
+*.sock
+
+# Local online-subtitle API credentials
+script-opts/sub_assrt.conf

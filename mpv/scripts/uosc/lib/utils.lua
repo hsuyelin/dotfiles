@@ -513,9 +513,10 @@ function get_adjacent_files(file_path, opts)
 		msg.error(error)
 		return
 	end
-	sort_strings(files)
 	local current_file_index
 	local paths = {}
+	if not itable_index_of(files, current_meta.basename) then files[#files + 1] = current_meta.basename end
+	sort_strings(files)
 	for _, file in ipairs(files) do
 		local is_current_file = current_meta.basename == file
 		if is_current_file or not opts.types or has_any_extension(file, opts.types) then
@@ -627,6 +628,7 @@ end
 -- `status:number(<0=error), stdout, stderr, error_string, killed_by_us:boolean`
 ---@param path string
 function delete_file(path)
+	local args
 	if state.platform == 'windows' then
 		if options.use_trash then
 			local ps_code = [[
@@ -725,14 +727,19 @@ function serialize_chapter_ranges(normalized_chapters)
 	-- Clone chapters
 	local chapters = {}
 	for i, normalized in ipairs(normalized_chapters) do chapters[i] = table_assign({}, normalized) end
+	local function next_real_chapter(index)
+		for i = index + 1, #chapters do
+			if not chapters[i].is_bookmark then return chapters[i] end
+		end
+	end
 
 	for i, chapter in ipairs(chapters) do
 		-- Simple ranges
 		for _, meta in ipairs(simple_ranges) do
-			if config.chapter_ranges[meta.name] then
+			if not chapter.is_bookmark and config.chapter_ranges[meta.name] then
 				local match = itable_find(meta.patterns, function(p) return chapter.lowercase_title:find(p) end)
 				if match then
-					local next_chapter = chapters[i + 1]
+					local next_chapter = next_real_chapter(i)
 					if next_chapter or not meta.requires_next_chapter then
 						ranges[#ranges + 1] = table_assign({
 							start = chapter.time,
@@ -744,12 +751,12 @@ function serialize_chapter_ranges(normalized_chapters)
 		end
 
 		-- Sponsor blocks
-		if config.chapter_ranges.ads then
+		if not chapter.is_bookmark and config.chapter_ranges.ads then
 			local id = chapter.lowercase_title:match('segment start *%(([%w]%w-)%)')
 			if id then -- ad range from sponsorblock
 				for j = i + 1, #chapters, 1 do
 					local end_chapter = chapters[j]
-					local end_match = end_chapter.lowercase_title:match('segment end *%(' .. id .. '%)')
+					local end_match = not end_chapter.is_bookmark and end_chapter.lowercase_title:match('segment end *%(' .. id .. '%)')
 					if end_match then
 						local range = table_assign({
 							start_chapter = chapter,
@@ -764,7 +771,7 @@ function serialize_chapter_ranges(normalized_chapters)
 				end -- single chapter for ad
 			elseif not chapter.is_end_only and
 				(chapter.lowercase_title:find('%[sponsorblock%]:') or chapter.lowercase_title:find('^sponsors?')) then
-				local next_chapter = chapters[i + 1]
+				local next_chapter = next_real_chapter(i)
 				ranges[#ranges + 1] = table_assign({
 					start = chapter.time,
 					['end'] = next_chapter and next_chapter.time or math.huge,
@@ -814,6 +821,7 @@ function serialize_chapters(chapters)
 	local opts = {size = 1, bold = true}
 	for index, chapter in ipairs(chapters) do
 		chapter.index = index
+		chapter.is_bookmark = chapter.title:sub(1, #('[书签]')) == '[书签]'
 		chapter.title_wrapped, chapter.title_lines = wrap_text(chapter.title, opts, 25)
 		chapter.title_wrapped_width = text_width(chapter.title_wrapped, opts)
 		chapter.title_wrapped = ass_escape(chapter.title_wrapped)

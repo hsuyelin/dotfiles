@@ -4,6 +4,7 @@ local cursor = {
 	x = math.huge,
 	y = math.huge,
 	hidden = true,
+	disabled = false,
 	distance = 0, -- Distance traveled during current move. Reset by `cursor.distance_reset_timer`.
 	last_hover = false, -- Stores `mouse.hover` boolean of the last mouse event for enter/leave detection.
 	-- Event handlers that are only fired on zones defined during render loop.
@@ -229,32 +230,19 @@ end
 function cursor:decide_keybinds()
 	local new_levels = {mbtn_left = 0, mbtn_right = 0, wheel = 0}
 	self.is_dragging_prevented = false
-
-	-- Check global events.
-	for name, handlers in ipairs(self.handlers) do
-		local binding = self.event_binding_map[name]
-		if binding then
-			new_levels[binding] = math.max(new_levels[binding], #handlers > 0 and 1 or 0)
+	if not self.disabled then
+		for name, handlers in pairs(self.handlers) do
+			local binding = self.event_binding_map[name]
+			if binding and #handlers > 0 then new_levels[binding] = 1 end
 		end
-	end
 
-	-- Check zones.
-	for _, zone in ipairs(self.zones) do
-		local binding = self.event_binding_map[zone.event]
-		if binding and cursor:collides_with(zone.hitbox) then
-			local new_level = (self.window_dragging_blockers[zone.event] and zone.hitbox.window_drag ~= true) and 2
-				or math.max(new_levels[binding], zone.hitbox.window_drag == false and 2 or 1)
-
-			-- We only allow dragging preventing levels when cursor is on top of the draggable element,
-			-- otherwise it breaks window dragging. This means touch devices need to tap the draggable
-			-- element before they can start dragging it. Can't think of a way around this atm.
-			if new_level > 1 and not cursor:collides_with(zone.hitbox) then
-				new_level = 1
-			end
-
-			new_levels[binding] = math.max(new_levels[binding], new_level)
-			if new_level > 1 then
-				self.is_dragging_prevented = true
+		for _, zone in ipairs(self.zones) do
+			local binding = self.event_binding_map[zone.event]
+			if binding and self:collides_with(zone.hitbox) then
+				local level = ((self.window_dragging_blockers[zone.event] and zone.hitbox.window_drag ~= true)
+					or zone.hitbox.window_drag == false) and 2 or 1
+				new_levels[binding] = math.max(new_levels[binding], level)
+				if level == 2 then self.is_dragging_prevented = true end
 			end
 		end
 	end
@@ -409,6 +397,7 @@ end
 ---@param cb? fun(shortcut: Shortcut)
 function cursor:create_handler(event, shortcut, cb)
 	return function()
+		if self.disabled then return end
 		if cb then cb(shortcut) end
 		self:trigger(event, shortcut)
 	end
@@ -416,7 +405,7 @@ end
 
 -- Movement
 local function handle_mouse_pos(_, mouse)
-	if not mouse then return end
+	if not mouse or cursor.disabled then return end
 	if cursor.last_hover and not mouse.hover then
 		cursor:leave()
 	elseif not (cursor.last_hover == false and mouse.hover == false) then -- filters out duplicate mouse out events
@@ -426,7 +415,7 @@ local function handle_mouse_pos(_, mouse)
 end
 
 local function handle_touch_pos(_, touches)
-	if not touches then return end
+	if not touches or cursor.disabled then return end
 	local touch = touches[1]
 	if touch then
 		cursor:move(touch.x, touch.y)
@@ -465,5 +454,27 @@ mp.set_key_bindings({
 	{'wheel_up', cursor:create_handler('wheel_up', create_shortcut('wheel_up'))},
 	{'wheel_down', cursor:create_handler('wheel_down', create_shortcut('wheel_down'))},
 }, 'wheel', 'force')
+
+-- Avoid stealing mouse bindings from mpv's own OSD menus or the bookmark grid.
+local open_overlays = {}
+for _, property in ipairs({
+	'user-data/mpv/context-menu/open',
+	'user-data/mpv/console/open',
+	'user-data/visual_bookmark/open',
+}) do
+	mp.observe_property(property, 'bool', function(name, value)
+		open_overlays[name] = value or nil
+		local disabled = next(open_overlays) ~= nil
+		if cursor.disabled == disabled then return end
+		cursor.disabled = disabled
+		if disabled then
+			cursor:trigger('primary_up')
+			cursor:leave()
+		else
+			handle_mouse_pos(nil, mp.get_property_native('mouse-pos'))
+		end
+		cursor:decide_keybinds()
+	end)
+end
 
 return cursor

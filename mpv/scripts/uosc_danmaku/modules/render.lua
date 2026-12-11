@@ -5,7 +5,8 @@ local unpack = unpack or table.unpack
 
 local osd_width, osd_height, pause = 0, 0, true
 local time_pos_observer_active = false
-local overlay = mp.create_osd_overlay('ass-events')
+local overlay_low = mp.create_osd_overlay('ass-events')
+local overlay_high = mp.create_osd_overlay('ass-events')
 
 local function realtime_position_text(event, pos, displayarea)
     if not event.move then
@@ -51,23 +52,25 @@ function render(pos_arg)
     end
 
     if not pos then
-        overlay:remove()
+        overlay_low:remove()
+        overlay_high:remove()
         return
     end
 
     local fontname = options.fontname
     local fontsize = options.fontsize
-    local opacity = tonumber(options.opacity)
-    local alpha = string.format("%02X", (1 - (opacity or 0)) * 255)
+    local opacity = math.max(0, math.min(1, tonumber(options.opacity) or 0))
+    local alpha = string.format('%02X', math.floor((1 - opacity) * 255 + 0.5))
 
     local width, height = 1920, 1080
-    local ratio = osd_width / osd_height
+    local ratio = osd_height > 0 and osd_width / osd_height or width / height
     if width / height < ratio then
-        height = width / ratio
-        fontsize = options.fontsize - ratio * 2
+        height = math.floor(width / ratio)
+        fontsize = math.max(1, math.floor(options.fontsize - ratio * 2))
     end
 
-    local ass_events = {}
+    local ass_events_low = {}
+    local ass_events_high = {}
     local max_display = math.max(options.scrolltime, options.fixtime)
     local window_start = pos - max_display
 
@@ -98,23 +101,43 @@ function render(pos_arg)
             end
 
             -- 构建 ASS 字符串
-            local ass_text = text and (ass_prefix .. text)
-
-            table.insert(ass_events, ass_text)
+            local event_font_prefix = ""
+            if event.font_size then
+                local configured_size = tonumber(options.fontsize) or fontsize
+                local adjusted_size = math.max(1, math.floor(event.font_size + fontsize - configured_size))
+                event_font_prefix = string.format("{\\fs%d}", adjusted_size)
+            end
+            local ass_text = text and (ass_prefix .. event_font_prefix .. text)
+            if ass_text then
+                if event.layer == nil or tonumber(event.layer) == 0 then
+                    table.insert(ass_events_low, ass_text)
+                else
+                    table.insert(ass_events_high, ass_text)
+                end
+            end
         end
     end
 
-    overlay.res_x = width
-    overlay.res_y = height
-    overlay.data = table.concat(ass_events, '\n')
-    overlay:update()
+    -- 写入低层（滚动）和高层（顶/底）overlay，并设置 z 值以控制堆叠
+    overlay_low.res_x = width
+    overlay_low.res_y = height
+    overlay_low.z = 0
+    overlay_low.data = table.concat(ass_events_low, '\n')
+    overlay_low:update()
+
+    overlay_high.res_x = width
+    overlay_high.res_y = height
+    overlay_high.z = 1
+    overlay_high.data = table.concat(ass_events_high, '\n')
+    overlay_high:update()
 end
 
 local function time_pos_callback(_, time_pos)
     if time_pos then
         render(time_pos)
     else
-        overlay:remove()
+        overlay_low:remove()
+        overlay_high:remove()
     end
 end
 
@@ -134,10 +157,11 @@ end
 
 function render_danmaku(from_menu, no_osd)
     if ENABLED and (from_menu or get_danmaku_visibility()) then
+        mp.set_property_native(DANMAKU_COUNT, COMMENTS and #COMMENTS or 0)
         if not no_osd then
             show_loaded(true)
         end
-        mp.commandv("script-message-to", "uosc", "set", "show_danmaku", "on")
+        toggle_danmaku_switch("on")
         show_danmaku_func()
     else
         show_message("")
@@ -146,10 +170,9 @@ function render_danmaku(from_menu, no_osd)
 end
 
 local function filter_state(label, name)
-    local filters = mp.get_property_native("vf")
-    for _, filter in pairs(filters) do
-        if filter.label == label or filter.name == name
-        or filter.params[name] ~= nil then
+    local filters = mp.get_property_native('vf', {})
+    for _, filter in ipairs(filters) do
+        if filter.label == label or (name and (filter.name == name or (filter.params and filter.params[name] ~= nil))) then
             return true
         end
     end
@@ -157,7 +180,7 @@ local function filter_state(label, name)
 end
 
 function show_danmaku_func()
-    mp.set_property_bool(HAS_DANMAKU, true)
+    mp.set_property_bool(HAS_DANMAKU, COMMENTS ~= nil and #COMMENTS > 0)
     set_danmaku_visibility(true)
     render()
     if not pause then
@@ -179,7 +202,8 @@ function hide_danmaku_func()
     stop_time_observer()
     mp.set_property_bool(HAS_DANMAKU, false)
     set_danmaku_visibility(false)
-    overlay:remove()
+    overlay_low:remove()
+    overlay_high:remove()
     if filter_state("danmaku") then
         mp.commandv("vf", "remove", "@danmaku")
     end
@@ -194,12 +218,12 @@ function show_message(text, time)
     message_timer.timeout = time or 3
     message_timer:kill()
     message_overlay:remove()
-    local message = string.format("{\\an%d\\pos(%d,%d)}%s", options.message_anlignment,
+    local message = string.format("{\\an%d\\pos(%d,%d)}%s", options.message_alignment,
        options.message_x, options.message_y, text)
     local width, height = 1920, 1080
-    local ratio = osd_width / osd_height
+    local ratio = osd_height > 0 and osd_width / osd_height or width / height
     if width / height < ratio then
-        height = width / ratio
+        height = math.floor(width / ratio)
     end
     message_overlay.res_x = width
     message_overlay.res_y = height
@@ -233,9 +257,11 @@ mp.register_event('playback-restart', function(event)
 end)
 
 mp.add_hook("on_unload", 50, function()
-    COMMENTS, DELAY = nil, 0
+    cancel_danmaku_requests()
+    FALLBACK_TRIGGER, COMMENTS, DELAY = false, nil, 0
     stop_time_observer()
-    overlay:remove()
+    overlay_low:remove()
+    overlay_high:remove()
     mp.set_property_native(DELAY_PROPERTY, 0)
     if filter_state("danmaku") then
         mp.commandv("vf", "remove", "@danmaku")
@@ -256,4 +282,7 @@ mp.add_hook("on_unload", 50, function()
     end
 
     DANMAKU = {sources = {}, count = 1}
+    mp.set_property_native(DANMAKU_COUNT, 0)
+    mp.set_property_bool(HAS_DANMAKU, false)
+    ENABLED = false
 end)

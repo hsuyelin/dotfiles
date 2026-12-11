@@ -16,9 +16,9 @@ function ManagedButton:init(id, props)
 	---@type boolean
 	self.hide = nil
 	---@type fun(hide: boolean) | nil
-	self.on_hide = nil
 	Button.init(self, id, table_assign({}, props, {on_click = function() execute_command(self.command) end}))
 	self:update(buttons:get(props.name))
+	self.on_hide = props.on_hide
 	self:register_disposer(buttons:subscribe(props.name, function(data) self:update(data) end))
 end
 

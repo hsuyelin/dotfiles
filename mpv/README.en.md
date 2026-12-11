@@ -1,6 +1,6 @@
 # mpv configuration
 
-> An mpv player setup tuned for **macOS (Apple Silicon / arm64)**, optimized for 4K displays and anime/film viewing, with online subtitles, danmaku (bullet comments), Anime4K upscaling and an interpolation toggle.
+> The macOS configuration is the base, with portable Windows features adapted for Apple M4, 16 GiB, 4K/60 Hz displays, and mpv 0.42+.
 >
 > 中文版： [README.md](README.md)
 
@@ -10,17 +10,18 @@
 
 | Area | Details |
 |---|---|
-| **Renderer** | `gpu-next` (libplacebo) + `high-quality` scalers, `deband` for banding, tuned for 4K panels |
-| **HW decode** | `hwdec=auto-safe` — VideoToolbox on macOS, VAAPI/NVDEC on Linux |
+| **Renderer** | `gpu-next`, using Vulkan via Metal on macOS; high-quality scaling, automatic SDR 8-bit debanding, and display-dependent HDR output |
+| **HW decode** | VideoToolbox first on macOS; safe automatic selection on other platforms |
 | **Fonts** | Subtitles / danmaku / stats use **LXGW WenKai Mono Medium**; UI & menus use **Source Han Sans SC Medium** (uosc reads `osd-font`) |
 | **Subtitles** | Warm white `#FFF1E6` text + moderate dark outline, readability first |
 | **OSC** | [uosc](https://github.com/tomasklaen/uosc) modern control bar + context menu, Simplified Chinese UI |
 | **Danmaku** | [uosc_danmaku](https://github.com/Tony15246/uosc_danmaku), DanDanPlay source |
 | **Online subs** | [sub-assrt](https://github.com/Sorrow446/mpv-sub-assrt) subtitle search |
-| **Upscaling** | [Anime4K](https://github.com/bloc97/Anime4K) GLSL shaders, HQ and fast tiers |
-| **Interpolation** | Custom script, one-key cycle: Off / Film / Anime / Ultra-smooth |
-| **Thumbnails** | [thumbfast](https://github.com/po5/thumbfast) seekbar hover preview |
-| **Logging** | Written to `log/mpv.log` for troubleshooting |
+| **Upscaling** | The 12 original Anime4K shortcuts plus on-demand FSR, FSRCNNX, NNEDI3, ACNet, RAVU, ArtCNN and SSIM |
+| **Interpolation** | Off / Film / Anime / Ultra-smooth; off by default |
+| **Bookmarks and previews** | [Visual Bookmark v0.2.1](https://github.com/PiliPili-Squad/mpv-visual-bookmark/releases/tag/v0.2.1) and [Stream Cache v0.2.0](https://github.com/PiliPili-Squad/mpv-stream-cache/releases/tag/v0.2.0) provide timeline bookmarks, local/shared-cache thumbnails and next-episode prefetch |
+| **Utilities** | History, recent files, auto-loading, clipboard, native open dialogs, a floating window, network speed, embedded subtitle export and subtitle synchronization |
+| **Local state** | History and bookmarks in `files/`, resume positions under `watch_later/`; opt in to verbose logs with `--profile=debug-log` |
 
 ---
 
@@ -28,7 +29,7 @@
 
 ```
 mpv/
-├── mpv.conf                 # main config (render/window/fonts/subs/OSD/log, incl. [linux] profile)
+├── mpv.conf / profiles.conf  # main settings, automatic and manual rendering presets
 ├── input.conf              # key & mouse bindings
 ├── script-opts/            # per-script options
 │   ├── uosc.conf            # OSC / UI (danmaku buttons)
@@ -40,13 +41,15 @@ mpv/
 │   ├── interp_switch.lua    # interpolation toggle (custom)
 │   ├── uosc/                # OSC control bar (upstream, don't hand-edit)
 │   ├── uosc_danmaku/        # danmaku script (upstream, don't hand-edit)
-│   └── sub-assrt.lua / thumbfast.lua
-├── shaders/                # Anime4K GLSL shaders
+│   └── visual_bookmark/ / stream-cache-proxy.lua / thumbfast.lua / utilities
+├── bin/                    # ff2mpv native host; the cache daemon is installed locally
+├── bootstrap-stream-cache.sh
+├── shaders/                # Anime4K and portable GLSL shaders
 ├── fonts/                  # uosc icon / texture fonts
 └── log/                    # runtime logs (git-ignored)
 ```
 
-> Third-party scripts (`uosc/`, `thumbfast.lua`, `sub-assrt.lua`, `uosc_danmaku/`) are kept verbatim from upstream for easy updates.
+The two plugins are pinned to the releases linked above; see `licenses/`. Only the enhanced Thumbfast is loaded.
 
 ---
 
@@ -115,6 +118,28 @@ mpv/
 | `Alt+Del` | Clear all shaders |
 | `n` | Cycle interpolation: Off → Film → Anime → Ultra-smooth |
 
+### Bookmarks, cache and utilities
+
+| Key | Action |
+|---|---|
+| `h` / `g` / `Ctrl+g` | Bookmark grid / bookmark current position / bookmark file only |
+| Right-click timeline | Add or remove a bookmark at the pointer; right-click elsewhere opens the menu |
+| `Ctrl+Shift+s` / `Ctrl+Shift+t` | Shared cache stats / toggle cached-only and on-demand thumbnail fetch |
+| `H` / `r` / `c` | History / recent files / clipboard menu |
+| `Cmd+o` / `Cmd+Shift+o` | macOS file / folder picker |
+| `F9` / `N` / `p` | Switch context menu / network speed details / floating player window |
+| `Ctrl+Shift+m` | Subtitle synchronization with `alass-cli` or `ffsubsync` |
+| `Cmd+s` / `Cmd+Shift+s` | Copy screenshot with / without subtitles |
+
+mpv uses up to 256 MiB forward and 96 MiB backward demuxer cache, with a 45-second network target and 3 seconds of local read-ahead. The proxy uses up to 1 GiB of temporary disk space and prefetches the next item in two stages (16 MiB, then up to 192 MiB). Cached-only thumbnail misses do not normally fetch data, but [v0.2.0 can fetch missing edge chunks for container indexes](https://github.com/PiliPili-Squad/mpv-stream-cache/blob/v0.2.0/src/session.rs#L855-L878). Episode prefetch also requests data; `prefetch_deny_hosts` disables it for selected hosts. HLS/DASH and unproxied network streams do not produce cached-only thumbnails.
+
+On macOS, install `mpv ffmpeg yt-dlp alass` with Homebrew; install the alternative sync engine with `uv tool install --python 3.12 ffsubsync`. For your own ASSRT API token, set `api_token` in the ignored `script-opts/sub_assrt.conf` file. Browser handoff requires the [ff2mpv extension](https://chromewebstore.google.com/detail/ff2mpv/ephjcajbkgplkjmelpglennepbpmdpjg) or a link/user script using `mpv-handler://`. The default media player is not changed.
+
+On a fresh checkout, run `sh mpv/bootstrap-stream-cache.sh` to install the pinned, SHA-256-verified macOS cache daemon without overwriting Lua scripts or settings.
+To enable local overrides, create `mpv_user.conf` and uncomment the final two lines in `mpv.conf`. Use a `[macos]` section there to override automatic hardware decoding.
+
+Use `mpv --no-config <file>` for a clean run, `mpv --profile=benchmark <file>` to test rendering, or `mpv --profile=debug-log <file>` to write `log/mpv.log`. Compiled shaders and ICC data use the OS cache; existing playback state stays in place.
+
 ---
 
 ## 🔤 Font dependencies
@@ -140,7 +165,7 @@ The base config is cross-platform thanks to `auto` detection. On Linux, apply th
 mpv --profile=linux <file>
 ```
 
-For explicit HW decode: NVIDIA → `hwdec=nvdec-copy`, Intel/AMD → `hwdec=vaapi` (see the `[linux]` profile at the end of `mpv.conf`).
+For explicit hardware decoding, try `--hwdec=nvdec-copy` on NVIDIA or `--hwdec=vaapi` on Intel/AMD. The `[linux]` profile is in `profiles.conf`.
 
 ---
 

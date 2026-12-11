@@ -197,6 +197,14 @@ function Timeline:render()
 			self:handle_cursor_down()
 			cursor:once('primary_up', function() self:handle_cursor_up() end)
 		end)
+		if options.timeline_mbtn_right ~= '' and not Menu:is_open() and cursor:collides_with(self) then
+			cursor:zone('secondary_down', self, function()
+				if state.time and state.duration then
+					local command = options.timeline_mbtn_right:gsub('{time}', tostring(self:get_time_at_x(cursor.x)))
+					mp.command(command)
+				end
+			end)
+		end
 		if config.timeline_step ~= 0 then
 			cursor:zone('wheel_down', self, function()
 				mp.commandv('seek', -config.timeline_step, config.timeline_step_flag)
@@ -497,8 +505,13 @@ function Timeline:render()
 
 		-- Chapter title
 		if config.opacity.chapters > 0 and #state.chapters > 0 then
-			local _, chapter = itable_find(state.chapters, function(c) return hovered_seconds >= c.time end,
-				#state.chapters, 1)
+			local chapter = hovered_chapter
+			if not chapter then
+				local _, current = itable_find(state.chapters, function(c)
+					return hovered_seconds >= c.time and not c.is_bookmark
+				end, #state.chapters, 1)
+				chapter = current
+			end
 			if chapter and not chapter.is_end_only then
 				ass:tooltip(tooltip_anchor, chapter.title_wrapped, {
 					size = self.font_size,

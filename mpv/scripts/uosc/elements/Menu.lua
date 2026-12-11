@@ -632,7 +632,7 @@ end
 function Menu:activate_selected_item(shortcut, is_pointer)
 	local menu = self.current
 	local item = menu.items[menu.selected_index]
-	if item then
+	if item and item.selectable ~= false then
 		-- Is submenu
 		if item.items then
 			if not self.mouse_nav then
@@ -700,7 +700,8 @@ end
 
 ---@param shortcut? Shortcut
 function Menu:handle_cursor_up(shortcut)
-	if self.proximity_raw <= -self.padding and self.drag_last_y and not self.is_dragging then
+	if self.proximity_raw <= -self.padding and self.drag_last_y and not self.is_dragging
+		and not self.hovered_action and self.hovered_index ~= nil and self.hovered_index == self.current.selected_index then
 		self:activate_selected_item(shortcut, true)
 	end
 	if self.is_dragging then
@@ -1376,6 +1377,8 @@ function Menu:render()
 
 	local ass = assdraw.ass_new()
 	local icon_size = self.font_size
+	self.hovered_index = nil
+	self.hovered_action = false
 
 	---@param menu MenuStack
 	---@param x number
@@ -1450,16 +1453,16 @@ function Menu:render()
 			local is_selected = menu.selected_index == index
 			local item_rect_hitbox = {
 				ax = content_rect.ax,
-				ay = math.max(item_ay, bg_rect.ay),
+				ay = math.max(item_ay, content_rect.ay),
 				bx = bg_rect.bx + (item.items and self.gap or -self.padding), -- to bridge the submenu gap with cursor
-				by = math.min(item_ay + self.scroll_step, bg_rect.by),
+				by = math.min(item_ay + self.scroll_step, content_rect.by),
 			}
 
-			-- Select hovered item
-			if is_current and self.mouse_nav and item.selectable ~= false
-				-- Do not select items if cursor is moving towards a submenu
-				and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect))
-				and (submenu_is_hovered or get_point_to_rectangle_proximity(cursor, item_rect_hitbox) <= 0) then
+			-- Keep the hovered row separate from keyboard selection (e.g. clicking a disabled row).
+			local hovered = is_current and get_point_to_rectangle_proximity(cursor, item_rect_hitbox) <= 0
+			if hovered then self.hovered_index = index end
+			if hovered and self.mouse_nav and item.selectable ~= false
+				and (not submenu_rect or not cursor:direction_to_rectangle_distance(submenu_rect)) then
 				menu.selected_index = index
 				if not is_selected then
 					is_selected = true
@@ -1555,7 +1558,8 @@ function Menu:render()
 
 						-- Select action on cursor hover
 						if self.mouse_nav and get_point_to_rectangle_proximity(cursor, rect) <= 0 then
-							cursor:zone('primary_down', rect, self:create_action(function(shortcut)
+							if is_current then self.hovered_action = true end
+							cursor:zone('primary_click', rect, self:create_action(function(shortcut)
 								self:activate_selected_item(shortcut, true)
 							end))
 							blur_action_index = false
@@ -1589,7 +1593,9 @@ function Menu:render()
 						and bg_rect.ax + (bg_rect.bx - bg_rect.ax) / 2
 						or content_bx - (icon_size / 2)
 					if item.icon == 'spinner' then
-						ass:spinner(x, item_center_y, icon_size * 1.5, {color = font_color, opacity = menu_opacity * 0.8})
+						ass:spinner(x, item_center_y, icon_size * 1.5, {
+							color = font_color, opacity = menu_opacity * 0.8, clip = item_clip,
+						})
 					else
 						ass:icon(x, item_center_y, icon_size * 1.5, item.icon, {
 							color = font_color, opacity = menu_opacity, clip = item_clip,
@@ -1670,7 +1676,7 @@ function Menu:render()
 				color = fg, border = state.scale, border_color = bg, opacity = opacity,
 			})
 			if text then
-				ass:txt(icon_x + self.font_size * 0.75, icon_y, 4, text, {
+				ass:txt(icon_x + self.font_size * 0.75, icon_y - self.font_size * 0.5, 7, ass_escape(text), {
 					size = self.font_size,
 					color = fg,
 					border = state.scale,

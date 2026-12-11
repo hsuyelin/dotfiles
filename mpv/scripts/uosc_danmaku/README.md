@@ -331,9 +331,7 @@ key script-message clear-source
 
 > #### 检查脚本更新（可选）
 
-可以通过绑定以下脚本命令来实现检查并自动更新脚本
-
-> 只会检查 `Releases`中发布的更新
+绑定以下脚本命令可检查 GitHub Releases 上的更新。发现新版本时会提示版本号，并在日志中给出链接；不会覆盖本地定制脚本。
 
 ```
 key script-message check-update
@@ -420,7 +418,7 @@ autoload_for_url
 
 目前的具体支持情况和实现效果可以参考[此pr](https://github.com/Tony15246/uosc_danmaku/pull/16)
 
-另外，开启此选项后还会在网络播放bilibili以及巴哈姆特的视频时自动加载对应视频的弹幕，可配合[Play-With-MPV](https://github.com/LuckyPuppy514/Play-With-MPV)或[ff2mpv](https://github.com/woodruffw/ff2mpv)等网络播放手段使用。（播放巴哈姆特的视频时弹幕自动加载如果失败，请检查[proxy](#proxy)选项配置是否正确）
+开启后也会尝试加载哔哩哔哩、巴哈姆特、芒果 TV、爱奇艺、腾讯视频和优酷链接的弹幕。巴哈姆特加载失败时，可检查 [proxy](#proxy) 选项。
 
 #### 使用方法
 

@@ -15,6 +15,7 @@ function Button:init(id, props)
 	self.active = props.active
 	self.tooltip = props.tooltip
 	self.badge = props.badge
+	self.inline_badge = props.inline_badge
 	self.foreground = props.foreground or fg
 	self.background = props.background or bg
 	self.is_clickable = true
@@ -36,7 +37,7 @@ end
 function Button:render()
 	local visibility = self:get_visibility()
 	if visibility <= 0 then return end
-	cursor:zone('primary_down', self, function() self:handle_cursor_click() end)
+	cursor:zone('primary_click', self, function() self:handle_cursor_click() end)
 
 	local ass = assdraw.ass_new()
 	local is_clickable = self.is_clickable and self.on_click ~= nil
@@ -59,9 +60,39 @@ function Button:render()
 	-- Tooltip on hover
 	if is_hover and self.tooltip then ass:tooltip(self, self.tooltip) end
 
+	if self.inline_badge and self.badge and self.badge ~= '' then
+		local height, width = self.by - self.ay, self.bx - self.ax
+		local icon_size = self.icon and self.icon ~= '' and round(height * 0.62) or 0
+		local gap = icon_size > 0 and round(height * 0.16) or 0
+		local badge = tostring(self.badge)
+		local text = ass_escape(badge)
+		local border = self.active and 0 or options.text_border * state.scale
+		local text_opts = {
+			size = round(height * 0.54), color = foreground, opacity = visibility,
+			border = border, border_color = background,
+			clip = '\\clip(' .. round(self.ax) .. ',' .. round(self.ay) .. ',' .. round(self.bx) .. ',' .. round(self.by) .. ')',
+		}
+		local text_size = text_width(badge, text_opts)
+		local available = math.max(1, width - icon_size - gap - 8 * state.scale)
+		if text_size > available then
+			text_opts.size = text_opts.size * available / text_size
+			text_size = text_width(badge, text_opts)
+		end
+		local x = self.ax + (width - icon_size - gap - text_size) / 2
+		local y = round(self.ay + height / 2)
+		if icon_size > 0 then
+			ass:icon(round(x + icon_size / 2), y, icon_size, self.icon, {
+				color = foreground, opacity = visibility,
+				border = border, border_color = background,
+			})
+		end
+		ass:txt(round(x + icon_size + gap), y, 4, text, text_opts)
+		return ass
+	end
+
 	-- Badge
 	local icon_clip
-	if self.badge then
+	if self.badge and self.badge ~= '' then
 		local badge_font_size = self.font_size * 0.6
 		local badge_opts = {size = badge_font_size, color = background, opacity = visibility}
 		local badge_width = text_width(self.badge, badge_opts)

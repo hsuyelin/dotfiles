@@ -28,6 +28,7 @@ defaults = {
 	timeline_step = '5',
 	timeline_cache = true,
 	timeline_heatmap = 'overlay',
+	timeline_mbtn_right = '',
 
 	controls =
 	'menu,gap,<video,audio>subtitles,<has_many_audio>audio,<has_many_video>video,<has_many_edition>editions,<stream>stream-quality,gap,space,<video,audio>speed,space,shuffle,loop-playlist,loop-file,gap,prev,items,next,gap,fullscreen',
@@ -346,7 +347,7 @@ function create_default_menu_items()
 				{title = t('Key bindings'), value = 'script-binding uosc/keybinds'},
 				{title = t('Show in directory'), value = 'script-binding uosc/show-in-directory'},
 				{title = t('Open config folder'), value = 'script-binding uosc/open-config-directory'},
-				{title = t('Update uosc'), value = 'script-binding uosc/update'},
+				{title = t('Check for uosc updates'), value = 'script-binding uosc/update'},
 			},
 		},
 		{title = t('Quit'), value = 'quit'},
@@ -694,7 +695,7 @@ mp.observe_property('track-list', 'native', function(name, value)
 	Elements:trigger('dispositions')
 end)
 mp.observe_property('editions', 'number', function(_, editions)
-	if editions then set_state('has_many_edition', editions > 1) end
+	set_state('has_many_edition', editions ~= nil and editions > 1)
 	Elements:trigger('dispositions')
 end)
 mp.observe_property('chapter-list', 'native', function(_, chapters)
@@ -745,6 +746,7 @@ mp.observe_property('demuxer-cache-state', 'native', function(prop, cache_state)
 		set_state('cache_duration', not cache_state.eof and cache_state['cache-duration'] or nil)
 	else
 		cached_ranges = {}
+		set_state('cache_underrun', false)
 	end
 
 	if not (state.duration and (#cached_ranges > 0 or state.cache == 'yes' or
@@ -798,13 +800,14 @@ mp.observe_property('core-idle', 'native', create_state_setter('core_idle'))
 ---@param callback fun(event: table)
 ---@param flags nil|string
 function bind_command(name, callback, flags)
-	mp.add_key_binding(nil, name, function(...)
+	local function run(...)
 		if key_binding_overwrites[name] then
 			mp.command(key_binding_overwrites[name])
 		else
 			callback(...)
 		end
-	end, flags)
+	end
+	mp.add_key_binding(nil, name, run, flags)
 end
 
 bind_command('toggle-ui', function() Elements:toggle({'timeline', 'controls', 'volume', 'top_bar'}) end)
@@ -953,7 +956,7 @@ bind_command('show-in-directory', function()
 	end
 end)
 bind_command('stream-quality', open_stream_quality_menu)
-bind_command('open-file', open_open_file_menu)
+bind_command('open-file', function() open_open_file_menu() end)
 bind_command('shuffle', function() set_state('shuffle', not state.shuffle) end)
 bind_command('items', function()
 	if state.has_playlist then
@@ -1077,6 +1080,7 @@ end)
 
 --[[ MESSAGE HANDLERS ]]
 
+mp.register_script_message('open-file-menu', open_open_file_menu)
 mp.register_script_message('show-submenu', function(id) toggle_menu_with_items({submenu = id}) end)
 mp.register_script_message('show-submenu-blurred', function(id)
 	toggle_menu_with_items({submenu = id, mouse_nav = true})

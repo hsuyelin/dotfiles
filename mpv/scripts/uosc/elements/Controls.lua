@@ -42,12 +42,12 @@ function Controls:init_options()
 		audio = 'command:graphic_eq:script-binding uosc/audio#audio>1?' .. t('Audio'),
 		['audio-device'] = 'command:speaker:script-binding uosc/audio-device?' .. t('Audio device'),
 		video = 'command:theaters:script-binding uosc/video#video>1?' .. t('Video'),
-		playlist = 'command:list_alt:script-binding uosc/playlist?' .. t('Playlist'),
+		playlist = 'command:list_alt:script-binding uosc/playlist#playlist>1?' .. t('Playlist'),
 		chapters = 'command:bookmark:script-binding uosc/chapters#chapters>0?' .. t('Chapters'),
 		['editions'] = 'command:bookmarks:script-binding uosc/editions#editions>1?' .. t('Editions'),
 		['stream-quality'] = 'command:high_quality:script-binding uosc/stream-quality?' .. t('Stream quality'),
 		['open-file'] = 'command:file_open:script-binding uosc/open-file?' .. t('Open file'),
-		['items'] = 'command:list_alt:script-binding uosc/items?' .. t('Playlist/Files'),
+		['items'] = 'command:list_alt:script-binding uosc/items#playlist>1?' .. t('Playlist/Files'),
 		prev = 'command:arrow_back_ios:script-binding uosc/prev?' .. t('Previous'),
 		next = 'command:arrow_forward_ios:script-binding uosc/next?' .. t('Next'),
 		first = 'command:first_page:script-binding uosc/first?' .. t('First'),
@@ -178,18 +178,20 @@ function Controls:init_options()
 				if badge then self:register_badge_updater(badge, element) end
 			end
 		elseif kind == 'button' then
-			if #params ~= 1 then
-				mp.error(string.format(
-					'managed button needs 1 parameter, %d received: %s', #params, table.concat(params, '/')
+			if #params < 1 or #params > 2 then
+				msg.error(string.format(
+					'managed button needs a name and an optional width ratio: %s', table.concat(params, '/')
 				))
 			else
+				local ratio = math.max(1, tonumber(params[2]) or 1)
 				local element = ManagedButton:new('control_' .. i, {
 					name = params[1],
+					inline_badge = ratio > 1,
 					render_order = self.render_order,
 					anchor_id = 'controls',
 					on_hide = function() self:reflow() end,
 				})
-				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = 1})
+				table_assign(control, {element = element, sizing = 'static', scale = 1, ratio = ratio})
 			end
 		elseif kind == 'speed' then
 			if not Elements.speed then
@@ -271,6 +273,9 @@ function Controls:register_badge_updater(badge, element)
 			for _, track in ipairs(value) do if track.type == prop then count = count + 1 end end
 			return count
 		end
+	elseif prop == 'playlist' then
+		observable_name = 'playlist-count'
+		serializer = function(count) return count end
 	else
 		local parts = split(prop, '@')
 		-- Support both new `prop@owner` and old `@prop` syntaxes
@@ -354,15 +359,16 @@ function Controls:update_dimensions()
 			local control = self.layout[i]
 
 			if control.sizing ~= 'gap' and control.sizing ~= 'space' then
+				local item_spacing = i ~= #self.layout and spacing or 0
 				control.hide = true
 				if control.element then control.element.enabled = false end
 				if control.sizing == 'static' then
 					local width = size * control.scale * control.ratio
-					min_content_width = min_content_width - width - spacing
-					statics_width = statics_width - width - spacing
+					min_content_width = min_content_width - width - item_spacing
+					statics_width = statics_width - width - item_spacing
 				elseif control.sizing == 'dynamic' then
-					statics_width = statics_width - spacing
-					min_content_width = min_content_width - size * control.scale * control.ratio_min - spacing
+					statics_width = statics_width - item_spacing
+					min_content_width = min_content_width - size * control.scale * control.ratio_min - item_spacing
 					max_dynamics_width = max_dynamics_width - size * control.scale * control.ratio
 					dynamic_units = dynamic_units - control.scale * control.ratio
 				end
@@ -374,32 +380,59 @@ function Controls:update_dimensions()
 
 	-- Lay out the elements
 	local current_x = self.ax
-	local width_for_dynamics = available_width - statics_width
-	local empty_space_width = width_for_dynamics - max_dynamics_width
+	local width_for_dynamics = math.max(0, available_width - statics_width)
+	local empty_space_width = math.max(0, width_for_dynamics - max_dynamics_width)
 	local width_for_gaps = math.min(empty_space_width, size * gaps)
-	local individual_space_width = spaces > 0 and ((empty_space_width - width_for_gaps) / spaces) or 0
+	local spare_width = empty_space_width - width_for_gaps
+	local space_width = spaces > 0 and spare_width / spaces or 0
+
+	local function control_width(control)
+		if control.sizing == 'gap' then return gaps > 0 and width_for_gaps * control.ratio / gaps or 0 end
+		if control.sizing == 'dynamic' and max_dynamics_width > width_for_dynamics then
+			return width_for_dynamics * control.scale * control.ratio / dynamic_units
+		end
+		return size * control.scale * control.ratio
+	end
+
+	-- With two spacers, honor the middle group's absolute center when the side groups allow it.
+	local first_space_width = space_width
+	if spaces == 2 and spare_width > 0 then
+		local left, middle, section, middle_last_has_spacing = 0, 0, 1, false
+		for c, control in ipairs(self.layout) do
+			if not control.hide then
+				if control.sizing == 'space' then
+					section = section + 1
+					if section == 3 then break end
+				else
+					local item_spacing = control.element and c ~= #self.layout and spacing or 0
+					local occupied = control_width(control) + item_spacing
+					if section == 1 then left = left + occupied else
+						middle = middle + occupied
+						middle_last_has_spacing = item_spacing > 0
+					end
+				end
+			end
+		end
+		local middle_visible = middle - (middle_last_has_spacing and spacing or 0)
+		first_space_width = clamp(0, (available_width - middle_visible) / 2 - left, spare_width)
+	end
+	local space_index = 0
 
 	for c, control in ipairs(self.layout) do
 		if not control.hide then
-			local sizing, element, scale, ratio = control.sizing, control.element, control.scale, control.ratio
-			local width, height = 0, 0
-
-			if sizing == 'space' then
-				if individual_space_width > 0 then width = individual_space_width end
-			elseif sizing == 'gap' then
-				if width_for_gaps > 0 then width = width_for_gaps * (ratio / gaps) end
-			elseif sizing == 'static' then
-				height = size * scale
-				width = height * ratio
-			elseif sizing == 'dynamic' then
-				height = size * scale
-				width = max_dynamics_width < width_for_dynamics
-					and height * ratio or width_for_dynamics * ((scale * ratio) / dynamic_units)
+			local element = control.element
+			local width
+			if control.sizing == 'space' then
+				space_index = space_index + 1
+				width = spaces == 2 and (space_index == 1 and first_space_width or spare_width - first_space_width)
+					or space_width
+			else
+				width = control_width(control)
 			end
 
 			local bx = current_x + width
-			if element then element:set_coordinates(round(current_x), round(self.by - height), bx, self.by) end
-			current_x = element and bx + spacing or bx
+			if element then element:set_coordinates(round(current_x), round(self.by - size * control.scale), bx, self.by) end
+			current_x = (element and c ~= #self.layout) and bx + spacing or bx
 		end
 	end
 

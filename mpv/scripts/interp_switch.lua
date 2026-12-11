@@ -11,16 +11,11 @@ local options = require("mp.options")
 local opts = { language = "auto" }
 options.read_options(opts, "interp_switch")
 
--- Ordered presets. `id` is a stable key used to look up localized labels;
--- `blur` is a float so it must be set via a type-aware API.
+-- Blur is a kernel scale, not an offset. Interpolation is off by default.
 local PRESETS = {
-    { id = "off",    interp = false, tscale = "oversample", blur = 0.0 },
-    -- Film: oversample ignores blur, keep it at 0.0.
-    { id = "film",   interp = true,  tscale = "oversample", blur = 0.0 },
-    -- Anime: sphinx + mild blur stays smooth without softening line art.
-    { id = "anime",  interp = true,  tscale = "sphinx",     blur = 0.65 },
-    -- Ultra-smooth: bicubic with slight negative blur to counter softness.
-    { id = "smooth", interp = true,  tscale = "bicubic",    blur = -0.40 },
+    { id = "film",   tscale = "oversample", blur = 0 },
+    { id = "anime",  tscale = "sphinx",     blur = 0.90 },
+    { id = "smooth", tscale = "bicubic",    blur = 1.10 },
 }
 
 -- Localized strings. Add a new language by appending another table here.
@@ -52,7 +47,7 @@ local function resolve_language()
     if TEXTS[opts.language] then
         return opts.language
     end
-    local env = os.getenv("LANG") or os.getenv("LC_ALL") or ""
+    local env = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG") or ""
     if env:lower():find("zh") then
         return "zh"
     end
@@ -60,29 +55,38 @@ local function resolve_language()
 end
 
 local texts = TEXTS[resolve_language()]
-local current = 1
 
--- Apply a preset safely. set_property_* can fail if a value is rejected by
--- the core, so each call is guarded to avoid aborting the script on error.
-local function apply_preset(preset)
-    local label = texts.names[preset.id] or preset.id
-    local ok = pcall(function()
-        mp.set_property_bool("interpolation", preset.interp)
-        mp.set_property("tscale", preset.tscale)
-        mp.set_property_native("tscale-blur", preset.blur)
-    end)
-
-    if ok then
-        mp.osd_message(texts.prefix .. label, 2)
-    else
-        mp.osd_message(texts.fail .. label, 2)
+local function select_next(tscale, blur)
+    if not mp.get_property_bool("interpolation") then return PRESETS[1] end
+    for i, preset in ipairs(PRESETS) do
+        if tscale == preset.tscale and math.abs(blur - preset.blur) < 0.001 then
+            return PRESETS[i + 1]
+        end
     end
+    -- Unknown externally applied preset: turn it off before starting the cycle.
 end
 
--- Advance to the next preset, wrapping around the list.
 local function cycle_interpolation()
-    current = current % #PRESETS + 1
-    apply_preset(PRESETS[current])
+    local tscale = mp.get_property("tscale")
+    local blur = mp.get_property_number("tscale-blur", 0)
+    local preset = select_next(tscale, blur)
+    local label = texts.names[preset and preset.id or "off"]
+    local ok, err
+    if preset then
+        ok, err = mp.set_property("tscale", preset.tscale)
+        if ok then
+            ok, err = mp.set_property_number("tscale-blur", preset.blur)
+            if ok then
+                ok, err = mp.set_property_bool("interpolation", true)
+                if not ok then mp.set_property_number("tscale-blur", blur) end
+            end
+            if not ok then mp.set_property("tscale", tscale) end
+        end
+    else
+        ok, err = mp.set_property_bool("interpolation", false)
+    end
+    if not ok then mp.msg.warn(texts.fail .. tostring(err)) end
+    mp.osd_message((ok and texts.prefix or texts.fail) .. label, 2)
 end
 
 mp.register_script_message("cycle_interp", cycle_interpolation)

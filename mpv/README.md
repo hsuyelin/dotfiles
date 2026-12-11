@@ -1,6 +1,6 @@
 # ∂mpv 配置
 
-> 面向 **macOS（Apple Silicon / arm64）** 调优的 mpv 播放器配置，兼顾 4K 显示器与动漫/影视观看体验；附带在线字幕、弹幕、Anime4K 超分与插帧切换等增强。
+> 以现用 macOS 配置为母版，融合 Windows 便携版的便携功能，适配 Apple M4 / 16 GiB / 4K 60 Hz 和 mpv 0.42+。
 >
 > English version: [README.en.md](README.en.md)
 
@@ -10,17 +10,18 @@
 
 | 模块 | 说明 |
 |---|---|
-| **渲染** | `gpu-next`（libplacebo）+ `high-quality` 高质量缩放，`deband` 抑制色带，专为 4K 面板调优 |
-| **硬解** | `hwdec=auto-safe`，macOS 走 VideoToolbox，Linux 自动选 VAAPI/NVDEC |
+| **渲染** | `gpu-next` + Vulkan via Metal；高质量缩放，普通 SDR 8-bit 视频自动去色带，HDR 按显示器能力直通或映射到 SDR |
+| **硬解** | macOS 优先 VideoToolbox，其余平台使用安全自动检测；不强制使用软件滤镜 |
 | **字体** | 字幕/弹幕用**霞鹜文楷等宽 Medium**，统计信息也用 LXGW；界面/菜单用**思源黑体 SC Medium**（uosc 走 `osd-font`） |
 | **字幕** | 暖白 `#FFF1E6` + 适度深色描边，可读性优先 |
 | **OSC** | [uosc](https://github.com/tomasklaen/uosc) 现代化控制栏 + 上下文菜单，简体中文界面 |
-| **弹幕** | [uosc_danmaku](https://github.com/Tony15246/uosc_danmaku)，弹弹play 弹幕源 |
+| **弹幕** | [uosc_danmaku](https://github.com/Tony15246/uosc_danmaku)，弹弹play/多源搜索、自动匹配、来源管理、延迟与样式设置 |
 | **在线字幕** | [sub-assrt](https://github.com/Sorrow446/mpv-sub-assrt) 伪射手字幕搜索 |
-| **超分** | [Anime4K](https://github.com/bloc97/Anime4K) GLSL 着色器，高画质/低开销两档 |
-| **插帧** | 自定义脚本一键循环：关闭 / 电影 / 动漫 / 极致丝滑 |
-| **缩略图** | [thumbfast](https://github.com/po5/thumbfast) 进度条悬停预览 |
-| **日志** | 输出到 `log/mpv.log`，便于排查 |
+| **超分** | 12 套原有 Anime4K 快捷预设，另有 FSR、FSRCNNX、NNEDI3、ACNet、RAVU、ArtCNN 和 SSIM 按需加载 |
+| **插帧** | 一键循环关闭 / 电影 / 动漫 / 极致丝滑；默认关闭，8K 默认减少渲染负担 |
+| **书签与预览** | [Visual Bookmark v0.2.1](https://github.com/PiliPili-Squad/mpv-visual-bookmark/releases/tag/v0.2.1) + [Stream Cache v0.2.0](https://github.com/PiliPili-Squad/mpv-stream-cache/releases/tag/v0.2.0)，本地/支持 HTTP Range 的网络缩略图、时间轴书签、下一集预缓存 |
+| **播放器工具** | 历史/最近播放、目录自动续播、剪贴板、系统打开对话框、悬浮小窗、网速面板、导出内封字幕和自动对轴 |
+| **本机状态** | 书签与历史在 `files/`，续播进度留在 `watch_later/`；默认不写详细日志，排查时用 `--profile=debug-log` |
 
 ---
 
@@ -28,7 +29,7 @@
 
 ```
 mpv/
-├── mpv.conf                 # 主配置（渲染/窗口/字体/字幕/OSD/日志，含 [linux] profile）
+├── mpv.conf / profiles.conf # 主配置、自动画质与手动着色器预设
 ├── input.conf              # 键鼠绑定
 ├── script-opts/            # 各脚本配置
 │   ├── uosc.conf            # OSC / 界面（含弹幕按钮）
@@ -40,13 +41,15 @@ mpv/
 │   ├── interp_switch.lua    # 插帧切换（自定义）
 │   ├── uosc/                # OSC 控制栏（上游，请勿手改）
 │   ├── uosc_danmaku/        # 弹幕脚本（上游，请勿手改）
-│   └── sub-assrt.lua / thumbfast.lua
-├── shaders/                # Anime4K GLSL 着色器
+│   └── visual_bookmark/ / stream-cache-proxy.lua / thumbfast.lua / 播放工具
+├── bin/                    # ff2mpv 本机宿主；缓存代理由引导脚本安装，不进 Git
+├── bootstrap-stream-cache.sh
+├── shaders/                # Anime4K 和便携版其余 GLSL 着色器
 ├── fonts/                  # uosc 图标 / 纹理字体
 └── log/                    # 运行日志（git 忽略）
 ```
 
-> 第三方脚本（`uosc/`、`thumbfast.lua`、`sub-assrt.lua`、`uosc_danmaku/`）保持上游原样，方便后续升级。
+两个插件来自上面链接的发行版，保留在 `licenses/` 的授权说明。`thumbfast.lua` 只加载增强版，不并行加载原版。
 
 ---
 
@@ -113,7 +116,30 @@ mpv/
 | `Alt+F1`~`Alt+F6` | 高画质模式 A/B/C/A+A/B+B/C+A |
 | `Alt+F7`~`Alt+F12` | 低开销模式 A/B/C/A+A/B+B/C+A |
 | `Alt+Del` | 清除全部着色器 |
-| `n` | 循环插帧模式：关闭 → 电影 → 动漫 → 极致丝滑 |
+| `n` | 循环插帧：关闭 → 电影 → 动漫 → 极致丝滑 |
+
+### 书签、缓存与工具
+
+| 按键 | 功能 |
+|---|---|
+| `h` / `g` / `Ctrl+g` | 书签网格 / 保存当前进度 / 仅收藏文件 |
+| 进度条右键 | 在鼠标位置添加或删除书签；画面右键仍开菜单 |
+| `Ctrl+Shift+s` / `Ctrl+Shift+t` | 共享缓存统计 / 切换仅缓存和按需补拉 |
+| `H` / `r` / `c` | 历史 / 最近播放 / 剪贴板菜单 |
+| `Cmd+o` / `Cmd+Shift+o` | macOS 文件 / 文件夹选择 |
+| `F9` / `N` / `p` | 切换 mpv 内置和 uosc 右键菜单 / 测速详情 / 悬浮小窗 |
+| `Ctrl+Shift+m` | 字幕对轴：`alass-cli` 或 `ffsubsync` |
+| `Cmd+s` / `Cmd+Shift+s` | 含字幕 / 不含字幕的截图复制到剪贴板 |
+
+播放器内存缓存仍是前向 256 MiB、后向 96 MiB，网络目标 45 秒；本地文件只预读 3 秒。代理临时磁盘上限为 1 GiB，下一集预取 16 MiB，再按需扩展至 192 MiB。`cache_only` 的普通未命中不回源，但 [v0.2.0 允许首尾索引块补拉](https://github.com/PiliPili-Squad/mpv-stream-cache/blob/v0.2.0/src/session.rs#L855-L878)；下一集预缓存也会请求上游。可用 `prefetch_deny_hosts` 禁止指定域名预缓存。HLS/DASH 和未经过代理的网络流不显示缩略图。
+
+### 依赖与浏览器
+
+- macOS：`brew install mpv ffmpeg yt-dlp alass`；另一对轴引擎用 `uv tool install --python 3.12 ffsubsync`。伪射手自有 API token 可写入不进 Git 的 `script-opts/sub_assrt.conf`（`api_token=…`）。
+- 新机器运行 `sh mpv/bootstrap-stream-cache.sh` 安装匹配的缓存代理。脚本校验固定发行包的 SHA-256，不覆盖 Lua 脚本或配置。
+- 如需覆盖本机偏好，创建 `mpv_user.conf` 并取消主配置末尾的两行注释。要覆盖自动硬解设置，在本机配置中使用 `[macos]` 节。
+- Chrome 接管网页链接需安装 [ff2mpv 浏览器扩展](https://chromewebstore.google.com/detail/ff2mpv/ephjcajbkgplkjmelpglennepbpmdpjg)；本机宿主已注册。`mpv-handler://` 需网页使用相应 scheme 或安装 [Play with mpv](https://greasyfork.org/scripts/416271) 用户脚本。本配置不修改系统默认播放器。
+- `mpv --no-config <文件>` 启动纯净模式；`mpv --profile=benchmark <文件>` 测试渲染；`mpv --profile=debug-log <文件>` 生成 `log/mpv.log`。着色器和 ICC 缓存走系统缓存目录，现有本机状态不搬迁。
 
 ---
 
@@ -140,7 +166,7 @@ mpv/
 mpv --profile=linux <file>
 ```
 
-如需指定硬解：NVIDIA 用 `hwdec=nvdec-copy`，Intel/AMD 用 `hwdec=vaapi`（见 `mpv.conf` 末尾 `[linux]` profile）。
+如需指定硬解：NVIDIA 可用 `--hwdec=nvdec-copy`，Intel/AMD 可用 `--hwdec=vaapi`。`[linux]` 预设位于 `profiles.conf`。
 
 ---
 

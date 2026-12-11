@@ -39,12 +39,53 @@ function open_command_menu(data, opts)
 	return menu
 end
 
+-- dyn_menu publishes mpv's context-menu schema, not uosc's MenuData.
+local function import_context_items(source)
+	local items = {}
+	for _, raw in ipairs(source) do
+		local flags = raw.state or {}
+		if raw.type == 'separator' then
+			if items[#items] then items[#items].separator = true end
+		elseif raw.title and not itable_has(flags, 'hidden') then
+			local value = raw.cmd
+			if type(value) == 'string' then value = trim(value:gsub('%s*#menu:.*$', ''):gsub('%s*#!.*$', '')) end
+			local submenu = raw.submenu and import_context_items(raw.submenu)
+			local enabled = not itable_has(flags, 'disabled') and (submenu or value and value ~= '' and value ~= 'ignore')
+			items[#items + 1] = {
+				title = raw.title:gsub('&&', '&'),
+				hint = raw.shortcut,
+				items = submenu,
+				value = value,
+				active = itable_has(flags, 'checked'),
+				selectable = not not enabled,
+				muted = not enabled,
+			}
+		end
+	end
+	return items
+end
+
+local function current_context_menu()
+	local source = mp.get_property_native('user-data/menu/items')
+	if type(source) ~= 'table' or #source == 0 then source = mp.get_property_native('menu-data') end
+	if type(source) == 'table' and #source > 0 then
+		local items = import_context_items(source)
+		if #items > 0 then return items end
+	end
+	return get_menu_items()
+end
+
 ---@param opts? OpenCommandMenuOptions
 function toggle_menu_with_items(opts)
 	if Menu:is_open('menu') then
 		Menu:close()
 	else
-		open_command_menu({type = 'menu', items = get_menu_items(), search_submenus = true}, opts)
+		local menu = open_command_menu({type = 'menu', items = current_context_menu(), search_submenus = true}, opts)
+		local function refresh_menu()
+			if menu:is_alive() then menu:update_items(current_context_menu()) end
+		end
+		menu:observe_mp_property('user-data/menu/items', refresh_menu)
+		menu:observe_mp_property('menu-data', refresh_menu)
 	end
 end
 
@@ -252,6 +293,7 @@ function create_select_tracklist_type_menu_opener(opts)
 				local track_selected = track.selected and track.id == track_prop_index
 				local snd_selected = snd and track.id == snd_prop_index
 				local function h(value)
+					if not value then return end
 					value = trim(value)
 					if #value > 0 then hint_values[#hint_values + 1] = value end
 				end
@@ -260,18 +302,19 @@ function create_select_tracklist_type_menu_opener(opts)
 				if track['demux-h'] then
 					h(track['demux-w'] and (track['demux-w'] .. 'x' .. track['demux-h']) or (track['demux-h'] .. 'p'))
 				end
-				if track['demux-fps'] then h(string.format('%.5gfps', track['demux-fps'])) end
+				if track['demux-fps'] then h(string.format('%.5g fps', track['demux-fps'])) end
 				h(track.codec)
 				if track['audio-channels'] then
 					h(track['audio-channels'] == 1
 						and t('%s channel', track['audio-channels'])
 						or t('%s channels', track['audio-channels']))
 				end
-				if track['demux-samplerate'] then h(string.format('%.3gkHz', track['demux-samplerate'] / 1000)) end
+				if track['demux-samplerate'] then h(string.format('%.3g kHz', track['demux-samplerate'] / 1000)) end
+				if track['demux-bitrate'] then h(string.format('%.0f kbps', track['demux-bitrate'] / 1000)) end
 				if track.forced then h(t('forced')) end
 				if track.default then h(t('default')) end
 				if track.external then
-					local extension = track.title:match('%.([^%.]+)$')
+					local extension = track.title and track.title:match('%.([^%.]+)$')
 					if track.title and escaped_filename and extension then
 						track.title = trim(track.title:gsub(escaped_filename .. '%.?', ''):gsub('%.?([^%.]+)$', ''))
 						if track.title == '' or track.lang and track.title:lower() == track.lang:lower() then
@@ -594,7 +637,7 @@ do
 			-- File doesn't exist
 			if not input_conf_meta or not input_conf_meta.is_file then
 				menu_items = create_default_menu_items()
-				return menu_items, all_user_bindings
+				return all_user_bindings
 			end
 
 			input_conf_iterator = io.lines(input_conf_path)
@@ -607,7 +650,7 @@ do
 			if comment and #comment > 0 then comment = comment:sub(2) end
 			if command then command = trim(command) end
 
-			local is_menu_item = comment and is_uosc_menu_comment(comment)
+			local is_menu_item = comment and itable_find(split(comment, '#'), is_uosc_menu_comment) ~= nil
 
 			if key
 				-- Filter out stuff like `#F2`, which is clearly intended to be disabled
@@ -646,14 +689,14 @@ do
 			end
 
 			if title ~= '' then
-				local is_dummy = key:sub(1, 1) == '#'
+				local is_dummy = key == '#' or key == '_'
 				local submenu_id = ''
 				local target_menu = main_menu
 				local title_parts = split(title or '', ' *> *')
 
 				for index, title_part in ipairs(#title_parts > 0 and title_parts or {''}) do
 					if index < #title_parts then
-						submenu_id = submenu_id .. title_part
+						submenu_id = submenu_id .. ' > ' .. title_part
 
 						if not by_id[submenu_id] then
 							local items = {}
@@ -664,13 +707,13 @@ do
 						target_menu = by_id[submenu_id]
 					else
 						-- If command is already in menu, just append the key to it
-						if key ~= '#' and command ~= '' and target_menu.items_by_command[command] then
+						if not is_dummy and command ~= '' and target_menu.items_by_command[command] then
 							local hint = target_menu.items_by_command[command].hint
 							local key_human = keybind_to_human(key)
 							target_menu.items_by_command[command].hint = hint and hint .. ', ' .. key_human or key_human
 						else
 							-- Separator
-							if title_part:sub(1, 3) == '---' then
+							if title_part == '-' or title_part:sub(1, 3) == '---' then
 								local last_item = target_menu.items[#target_menu.items]
 								if last_item then last_item.separator = true end
 							elseif command ~= 'ignore' then
@@ -779,7 +822,7 @@ function open_stream_quality_menu()
 	end)
 end
 
-function open_open_file_menu()
+function open_open_file_menu(directory, active_file)
 	if Menu:is_open('open-file') then
 		Menu:close()
 		return
@@ -787,22 +830,21 @@ function open_open_file_menu()
 
 	---@type Menu | nil
 	local menu
-	local directory
-	local active_file
 
-	if state.path == nil or is_protocol(state.path) then
-		directory = options.default_directory
-		active_file = nil
-	else
-		local serialized = serialize_path(state.path)
-		if serialized then
-			directory = serialized.dirname
-			active_file = serialized.path
+	if not directory or directory == '' then
+		if state.path == nil or is_protocol(state.path) then
+			directory = options.default_directory
+		else
+			local serialized = serialize_path(state.path)
+			if serialized then
+				directory = serialized.dirname
+				active_file = serialized.path
+			end
 		end
 	end
 
 	if not directory then
-		msg.error('Couldn\'t serialize path "' .. state.path .. '".')
+		msg.error('Couldn\'t serialize path "' .. tostring(state.path) .. '".')
 		return
 	end
 

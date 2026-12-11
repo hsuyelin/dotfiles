@@ -139,13 +139,14 @@ function TopBar:update_render_titles()
 end
 
 function TopBar:select_current_chapter()
-	local current_chapter_index = self.current_chapter and self.current_chapter.index
 	local current_chapter
-	if state.time and state.chapters then
-		_, current_chapter = itable_find(state.chapters, function(c) return state.time >= c.time end, #state.chapters, 1)
+	if state.time then
+		local _, chapter = itable_find(state.chapters, function(c)
+			return state.time >= c.time and not c.is_bookmark
+		end, #state.chapters, 1)
+		current_chapter = chapter
 	end
-	local new_chapter_index = current_chapter and current_chapter.index
-	if current_chapter_index ~= new_chapter_index then
+	if self.current_chapter ~= current_chapter then
 		self.current_chapter = current_chapter
 		if itable_has(config.top_bar_flash_on, 'chapter') then
 			self:flash()
@@ -367,7 +368,13 @@ function TopBar:render()
 				local padding_half = round(padding / 2)
 				local prefix, postfix = left_aligned and '' or '└ ', left_aligned and ' ┘' or ''
 				local text = prefix .. self.current_chapter.index .. ': ' .. self.current_chapter.title .. postfix
-				local next_chapter = state.chapters[self.current_chapter.index + 1]
+				local next_index = self.current_chapter.index + 1
+				local next_chapter
+				if next_index <= #state.chapters then
+					local _, chapter = itable_find(state.chapters, function(c) return not c.is_bookmark end,
+						next_index, #state.chapters)
+					next_chapter = chapter
+				end
 				local chapter_end = next_chapter and next_chapter.time or state.duration or 0
 				local remaining_time = ((state.time or 0) - chapter_end) /
 					(options.destination_time == 'time-remaining' and 1 or state.speed)
