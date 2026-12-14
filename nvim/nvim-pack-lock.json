@@ -117,10 +117,6 @@
       "rev": "7bfd942445fb63089b59f97ca487d605e715f155",
       "src": "https://github.com/folke/noice.nvim"
     },
-    "nomad": {
-      "rev": "3c1cae0be14c970155ec51271a8e7a68d0fd2204",
-      "src": "https://github.com/nomad/nomad"
-    },
     "nui.nvim": {
       "rev": "10fc361835c856ba4233ef5ea135b919bf3dce97",
       "src": "https://github.com/MunifTanjim/nui.nvim"

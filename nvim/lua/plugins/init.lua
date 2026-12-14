@@ -70,6 +70,5 @@ load("plugins.calendar")
 
 -- Misc
 load("plugins.competitive")
-load("plugins.collaborative")
 load("plugins.tmux")
 load("plugins.python")
