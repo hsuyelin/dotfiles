@@ -155,7 +155,19 @@ show_agent_labels_on_pane_borders = true
 hide_tab_bar_when_single_tab = false
 sidebar_collapsed_mode = "hidden"
 
-agent_panel_sort = "spaces"
+agent_panel_sort = "priority"
+status_indicators = "symbols"
+
+[ui.sidebar.agents]
+row_gap = 0
+rows = [
+  ["state_icon", "machine", { token = "workspace", bold = true }, "tab"],
+  [
+    { token = "agent", rules = [{ equals = "claude", ignore_case = true, fg = "#fab387" }, { equals = "codex", ignore_case = true, fg = "#a6e3a1" }, { equals = "omp", ignore_case = true, fg = "#cba6f7" }, { equals = "agy", ignore_case = true, fg = "#89b4fa" }, { equals = "opencode", ignore_case = true, fg = "#94e2d5" }] },
+    { token = "state_text", fg = "#a6adc8", rules = [{ starts_with = "blocked", fg = "#f38ba8", bold = true }, { starts_with = "done", fg = "#a6e3a1", bold = true }, { starts_with = "working", fg = "#f9e2af" }] },
+  ],
+]
+
 [ui.toast]
 delivery = "herdr"
 delay_seconds = 1
