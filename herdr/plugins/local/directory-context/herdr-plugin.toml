@@ -1,0 +1,66 @@
+id = "dotfiles.directory-context"
+name = "Directory Context"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Show each agent's directory and each Space's active pane directory."
+platforms = ["macos", "linux"]
+
+[[startup]]
+command = ["node", "sync.mjs"]
+
+[[actions]]
+id = "refresh"
+title = "Refresh sidebar directories"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "workspace.created"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "workspace.focused"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "workspace.renamed"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "workspace.updated"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "tab.created"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "tab.focused"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "pane.created"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "pane.focused"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "pane.moved"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "pane.closed"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "tab.closed"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "pane.agent_detected"
+command = ["node", "sync.mjs"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["node", "sync.mjs"]

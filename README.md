@@ -239,6 +239,10 @@ Workspaces are presented as `1`–`9` and `A`–`F`. OmniWM 0.8 requires numeric
 
 Neovim uses `render-markdown.nvim` for inline Markdown rendering and Peek for browser previews. `<leader>mt` toggles rendering, `<leader>mh` toggles cursor-line source reveal, and `<leader>ms` toggles split preview. `<leader>mp` / `<leader>mc` open / close the browser preview.
 
+### Herdr directory context
+
+Agents show their own pane directory and agent status, without a Space/tab/pane location row. Spaces keep their names and show the selected tab's focused-pane directory on a separate line, unless it matches the Space name ignoring case. The local `directory-context` plugin refreshes these values on focus, rename and agent events; the Zsh helper refreshes them when the shell changes directory. `herdr/bootstrap-plugins.sh` links this plugin alongside the approved marketplace plugins. Reload the Herdr client with `Ctrl+A`, then `R` after changing sidebar settings; existing shells load new helpers on their next startup.
+
 ### Neovim packages
 
 Neovim 0.12+ and Git are required. `<leader>P`, startup-page `P`, or `:Pack` opens an opaque, centered package panel. The list groups failures and available updates ahead of installed plugins; `1`–`4` switch All, Updates, Errors and Unused views. Use `<Space>` to select rows, `a` to select the visible results, `/` to search, and `<Enter>` for source, target revision and full error details. `?` shows all controls; `L` opens the persistent operation log.

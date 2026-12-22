@@ -8,6 +8,7 @@ SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 readonly STATE_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/herdr"
 readonly STATE_FILE="${STATE_DIR}/bootstrap-plugins.state"
+readonly LOCAL_DIRECTORY_PLUGIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/plugins/local/directory-context"
 
 readonly -a APPROVED_PLUGINS=(
     "herdr-lazygit|JacquesvanWyk/herdr-lazygit"
@@ -243,8 +244,9 @@ print_missing_plan() {
     local plugin_id
     local source
 
+    log_status "Planning" "link local directory-context plugin"
     if (( ${#MISSING_PLUGINS[@]} == 0 )); then
-        log_status "Finished" "all approved Herdr plugins are installed"
+        log_status "Fresh" "all approved marketplace plugins are installed"
         return
     fi
 
@@ -327,6 +329,7 @@ install_missing_plugins() {
         install_plugin "${step_index}" "${plugin_id}|${source}"
     done
 
+    herdr plugin link "${LOCAL_DIRECTORY_PLUGIN}"
     clear_state
     log_status "Finished" "Herdr plugin bootstrap completed"
 }

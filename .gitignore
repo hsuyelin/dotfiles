@@ -104,8 +104,12 @@ herdr/herdr.sock.agent
 # Herdr's plugin registry contains machine-specific absolute paths.
 herdr/plugins.json
 
-# Herdr plugins are installed by herdr/bootstrap-plugins.sh.
-herdr/plugins/github/*
+# Keep installed Herdr plugins local; track only the directory-context plugin.
+!/herdr/plugins/
+/herdr/plugins/*
+!/herdr/plugins/local/
+/herdr/plugins/local/*
+!/herdr/plugins/local/directory-context/
 
 # Homebrew runtime locks
 homebrew/*.lock

@@ -12,6 +12,21 @@ h3r() {
     return $_status
 }
 
+# Refresh pane-local directories when a shell starts or changes directory.
+_herdr_directory_context() {
+    [[ "${HERDR_ENV:-}" == 1 && -n "${HERDR_PANE_ID:-}" ]] || return 0
+    [[ "${_herdr_reported_directory:-}" != "$PWD" ]] || return 0
+    local script="${XDG_CONFIG_HOME:-$HOME/.config}/herdr/plugins/local/directory-context/sync.mjs"
+    if command node "$script" --current-cwd "$PWD"; then
+        typeset -g _herdr_reported_directory="$PWD"
+    fi
+    return 0
+}
+
+autoload -Uz add-zsh-hook
+add-zsh-hook chpwd _herdr_directory_context
+add-zsh-hook precmd _herdr_directory_context
+
 # hhelp: Herdr keymap reference.
 # Usage: hhelp [list | show [--module <id>] [--lang zh]] [--help]
 hhelp() {
