@@ -12,6 +12,9 @@ docker/cli-plugins/
 docker/config.json
 docker/contexts/
 
+# Claude CLI bundle backups
+/claude/backup/
+
 # Local service runtime state and data
 colima/
 emby-server/
